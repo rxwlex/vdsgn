@@ -1,4 +1,28 @@
 (() => {
+  const isEn = (document.documentElement.lang || '').toLowerCase().startsWith('en');
+  const assetPrefix = isEn ? '../' : '';
+  const t = isEn ? {
+    notFound: 'Project not found',
+    projects: 'Projects',
+    services: 'Services',
+    role: 'Role',
+    year: 'Year',
+    galleryLabel: name => `${name} project images`,
+    screenAlt: (name, i) => `${name} — screen ${i}`,
+    projectAlt: name => `${name} project`,
+    fallbackAbout: name => `${name} — vdsgn`
+  } : {
+    notFound: 'Проект не найден',
+    projects: 'Проекты',
+    services: 'Услуги',
+    role: 'Роль',
+    year: 'Год',
+    galleryLabel: name => `Изображения проекта ${name}`,
+    screenAlt: (name, i) => `${name} — экран ${i}`,
+    projectAlt: name => `Проект ${name}`,
+    fallbackAbout: name => `Проект ${name} — vdsgn`
+  };
+
   const cases = window.RISE_CASES || [];
   const slug = new URLSearchParams(location.search).get('p');
   const item = cases.find(project => project.slug === slug);
@@ -13,17 +37,26 @@
     if (el && value) el.setAttribute(attr, value);
   };
 
+  if (slug) {
+    document.querySelectorAll('.lang-switch').forEach(link => {
+      link.setAttribute('href', (isEn ? '../case.html?p=' : 'en/case.html?p=') + encodeURIComponent(slug));
+    });
+  }
+
   if (!item) {
-    title.textContent = 'Проект не найден';
-    crumb.textContent = 'Проект не найден';
-    document.title = 'Проект не найден — vdsgn';
+    title.textContent = t.notFound;
+    crumb.textContent = t.notFound;
+    document.title = `${t.notFound} — vdsgn`;
     return;
   }
 
   const pageTitle = `${item.title} — vdsgn`;
-  const cleanAbout = (item.about || `Проект ${item.title} — vdsgn.`).replace(/\s+/g, ' ').trim();
-  const canonicalUrl = `https://www.vdsgn.com/case.html?p=${encodeURIComponent(item.slug)}`;
+  const cleanAbout = (item.about || t.fallbackAbout(item.title)).replace(/\s+/g, ' ').trim();
+  const ruUrl = `https://www.vdsgn.com/case.html?p=${encodeURIComponent(item.slug)}`;
+  const enUrl = `https://www.vdsgn.com/en/case.html?p=${encodeURIComponent(item.slug)}`;
+  const canonicalUrl = isEn ? enUrl : ruUrl;
   const ogImage = item.cover?.startsWith('http') ? item.cover : `https://www.vdsgn.com/${item.cover}`;
+  const resolveAsset = src => (src && !src.startsWith('http') && !src.startsWith('../')) ? assetPrefix + src : src;
 
   title.textContent = item.title;
   crumb.textContent = item.title;
@@ -31,6 +64,9 @@
 
   setMeta('meta[name="description"]', 'content', cleanAbout);
   setMeta('link[rel="canonical"]', 'href', canonicalUrl);
+  setMeta('link[rel="alternate"][hreflang="ru"]', 'href', ruUrl);
+  setMeta('link[rel="alternate"][hreflang="en"]', 'href', enUrl);
+  setMeta('link[rel="alternate"][hreflang="x-default"]', 'href', ruUrl);
   setMeta('meta[property="og:title"]', 'content', pageTitle);
   setMeta('meta[property="og:description"]', 'content', cleanAbout);
   setMeta('meta[property="og:url"]', 'content', canonicalUrl);
@@ -50,6 +86,7 @@
         description: cleanAbout,
         url: canonicalUrl,
         image: ogImage,
+        inLanguage: isEn ? 'en' : 'ru',
         datePublished: item.year || '2026',
         keywords: item.tags || 'UX/UI, Web Design',
         creator: { '@type': 'Organization', name: 'vdsgn', url: 'https://www.vdsgn.com/' }
@@ -57,7 +94,7 @@
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Проекты', item: 'https://www.vdsgn.com/#selected-work' },
+          { '@type': 'ListItem', position: 1, name: t.projects, item: isEn ? 'https://www.vdsgn.com/en/#selected-work' : 'https://www.vdsgn.com/#selected-work' },
           { '@type': 'ListItem', position: 2, name: item.title, item: canonicalUrl }
         ]
       }
@@ -65,13 +102,13 @@
   });
   document.head.append(ld);
 
-  gallery.setAttribute('aria-label', `Изображения проекта ${item.title}`);
+  gallery.setAttribute('aria-label', t.galleryLabel(item.title));
   if (item.about) { about.textContent = item.about; about.hidden = false; }
 
   const details = [
-    item.tags && ['Услуги', item.tags],
-    item.role && ['Роль', item.role],
-    item.year && ['Год', item.year]
+    item.tags && [t.services, item.tags],
+    item.role && [t.role, item.role],
+    item.year && [t.year, item.year]
   ].filter(Boolean);
 
   details.forEach(([label, value, url]) => {
@@ -87,7 +124,7 @@
 
   (item.gallery.length ? item.gallery : [item.cover]).forEach((src, index) => {
     const img = document.createElement('img');
-    img.src = src; img.alt = `${item.title} — экран ${index + 1}`; img.decoding = 'async';
+    img.src = resolveAsset(src); img.alt = t.screenAlt(item.title, index + 1); img.decoding = 'async';
     if (index) img.loading = 'lazy';
     img.addEventListener('error', () => { img.hidden = true; }, { once: true });
     gallery.append(img);
@@ -103,7 +140,7 @@
     a.href = next.slug === 'ghost' ? 'ghost.html' : `case.html?p=${encodeURIComponent(next.slug)}`;
     const label = document.createElement('span'); label.textContent = next.title;
     const media = document.createElement('div'); media.className = 'ghost-more-media';
-    const img = document.createElement('img'); img.src = next.cover; img.alt = `Проект ${next.title}`; img.loading = 'lazy'; img.decoding = 'async';
+    const img = document.createElement('img'); img.src = resolveAsset(next.cover); img.alt = t.projectAlt(next.title); img.loading = 'lazy'; img.decoding = 'async';
     media.append(img);
     a.append(label, media); more.append(a);
   }
