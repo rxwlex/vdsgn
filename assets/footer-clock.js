@@ -1,0 +1,1 @@
+(()=>{const el=document.querySelector('.footer-clock');if(!el)return;const tick=()=>{el.textContent='Moscow '+new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date())};tick();setInterval(tick,60000)})();

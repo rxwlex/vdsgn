@@ -1,0 +1,43 @@
+# vdsgn
+
+> vdsgn — независимая студия дизайна и разработки AI Native-продуктов. Придумываем, проектируем, программируем и запускаем цифровые продукты одной командой — от идеи до запуска. Работаем с клиентами в России и по всему миру (Moscow / Remote).
+
+## Services (Услуги)
+
+- **UX/UI Design**: проектирование интерфейсов веб-сервисов, сложных B2B-платформ, touch-панелей, дизайн-систем и motion-гайдов.
+- **AI-Integrations & AI Native Products**: проектирование и внедрение AI-сценариев, агентов и инструментов искусственного интеллекта в цифровые продукты и рабочие процессы.
+- **Branding**: создание визуальной идентичности, логотипов и графических систем для технологических и корпоративных брендов.
+- **Frontend & Backend Development**: быстрая, адаптивная веб-разработка и серверная часть под ключ.
+- **Telegram Mini Apps & Chat Bots**: разработка мини-приложений для Telegram и чат-ботов для автоматизации и работы с клиентами.
+- **Mobile Apps**: дизайн и разработка мобильных приложений (включая Web3, криптокошельки, AI-социальные сервисы).
+- **3D & Annual Reports**: трёхмерная графика, презентации для инвесторов, годовые и ESG-отчёты для крупных компаний.
+
+## Selected Case Studies (Избранные проекты)
+
+- [Ghost](https://www.vdsgn.com/ghost.html): Web, UI, UX — сайт для крипто маркет-мейкера, помогающего командам запускать токены (совместно с Relate Studio, 2026).
+- [Yango Group](https://www.vdsgn.com/case.html?p=yango): Annual Report, Art Direction — годовой отчёт для международной технологической экосистемы Яндекса в 30+ странах (совместно с Praxis Group, 2026).
+- [Rostelecom](https://www.vdsgn.com/case.html?p=rostelecom): Annual Report, Art Direction — годовой отчёт для крупнейшего провайдера цифровых услуг в России (совместно с Praxis Group, 2026).
+- [ElizaOS](https://www.vdsgn.com/case.html?p=eliza): Web3, Mobile, UI, UX — интерфейсы, концепты и визуал для Web3 и AI-команд (2026).
+- [AFI Tower](https://www.vdsgn.com/case.html?p=afi-tower): Touch UI, Web, Motion, Design System — интерфейс touch-панели и видеостены для офиса продаж ЖК AFI Tower (2026).
+- [Etalon Group](https://www.vdsgn.com/case.html?p=etalon): Annual & ESG Report, Art Direction — годовой и ESG-отчёт для федерального девелопера «Эталон» (совместно с Praxis Group, 2026).
+- [Mess](https://www.vdsgn.com/case.html?p=mess): Mobile App, Web3, UI, UX, Art Direction — мобильный криптокошелёк с UX уровня необанка и полным DeFi-функционалом (2026).
+- [MSA](https://www.vdsgn.com/case.html?p=msa): B2B Platform, Web, Mobile, Art Direction — корпоративный сайт и B2B-платформа для закупщиков металлопроката (2026).
+- [Onesty](https://www.vdsgn.com/case.html?p=onesty): AI Mobile App, UI, UX — социальное приложение на базе ИИ с режимами дейтинга и делового нетворкинга (2026).
+- [Sberbank](https://www.vdsgn.com/case.html?p=sberbank): Annual Report, Art Direction — концепция годового отчёта для Сбербанка (совместно с Praxis Group, 2026).
+- [L&L Skin](https://www.vdsgn.com/case.html?p=ll-skin): E-commerce, Web, UI, UX — дизайн интернет-магазина.
+- [Seligdar](https://www.vdsgn.com/case.html?p=seligdar): Investor Presentation — презентация холдинга «Селигдар» для Дня инвестора на Московской бирже (совместно с Praxis Group, 2026).
+
+## Key Clients (Клиенты)
+
+Yango Group, Ростелеком, Сбербанк, Группа «Эталон», Селигдар, AFI Tower, ElizaOS, MSA, Ghost, Mess, Onesty, L&L Skin.
+
+## Contact & Profiles (Контакты и профили)
+
+- Website: https://www.vdsgn.com/
+- Telegram: https://t.me/rxwlex
+- Email: rxwlex@gmail.com
+- Phone: +7 (992) 099-72-39
+- Behance: https://www.behance.net/chesdsgn
+- Dribbble: https://dribbble.com/chesdsgn
+- Dprofile: https://dprofile.ru/chesdsgn
+- LinkedIn: https://www.linkedin.com/in/chesdsgn/
