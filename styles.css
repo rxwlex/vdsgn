@@ -24,6 +24,8 @@
 .studio-intro h1{position:relative;margin-left:calc(448 * var(--unit));width:calc(220 * var(--unit));min-width:150px;max-width:280px;user-select:none;color:var(--ink);z-index:2}
 .hero-logo{position:relative;display:block;width:100%;aspect-ratio:880/840;cursor:default}
 .ency-logo-svg{display:block;width:100%;height:100%;overflow:visible}
+.hero-logo-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hero-logo-layer--melt{opacity:0}
 .intro-line{display:block}
 .intro-line-right{text-align:right}
 .intro-scroll{display:none}

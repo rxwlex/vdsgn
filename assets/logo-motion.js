@@ -41,7 +41,7 @@
   const matrixStr = (amp, off) =>
     `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${amp.toFixed(3)} ${off.toFixed(3)}`;
 
-  function createCssGooFilter(id) {
+  function createCssGooFilter(id, initStd, initAmp, initOff) {
     let defs = document.querySelector('#goo-defs defs');
     if (!defs) {
       const svg = document.createElementNS(ns, 'svg');
@@ -54,57 +54,26 @@
     }
     const filter = document.createElementNS(ns, 'filter');
     filter.id = id;
-    filter.setAttribute('x', '-80%');
-    filter.setAttribute('y', '-80%');
-    filter.setAttribute('width', '260%');
-    filter.setAttribute('height', '260%');
+    filter.setAttribute('x', '-60%');
+    filter.setAttribute('y', '-60%');
+    filter.setAttribute('width', '220%');
+    filter.setAttribute('height', '220%');
     filter.setAttribute('color-interpolation-filters', 'sRGB');
 
     const blur = document.createElementNS(ns, 'feGaussianBlur');
     blur.setAttribute('in', 'SourceGraphic');
-    blur.setAttribute('stdDeviation', '0');
+    blur.setAttribute('stdDeviation', String(initStd));
     blur.setAttribute('result', 'blur');
 
     const matrix = document.createElementNS(ns, 'feColorMatrix');
     matrix.setAttribute('in', 'blur');
     matrix.setAttribute('type', 'matrix');
-    matrix.setAttribute('values', matrixStr(1, 0));
+    matrix.setAttribute('values', matrixStr(initAmp, initOff));
     matrix.setAttribute('result', 'goo');
 
     filter.append(blur, matrix);
     defs.appendChild(filter);
     return { blur, matrix };
-  }
-
-  function parsePath(d) {
-    const tokens = d.match(/[MCZ]|-?\d+(?:\.\d+)?/g) || [];
-    const parts = [];
-    const bx = [];
-    const by = [];
-    let prefix = '';
-    let i = 0;
-    while (i < tokens.length) {
-      const tok = tokens[i];
-      if (tok === 'M' || tok === 'C') {
-        prefix += (prefix ? ' ' : '') + tok;
-        i++;
-      } else if (tok === 'Z') {
-        prefix += ' Z';
-        i++;
-      } else {
-        parts.push(prefix + ' ');
-        prefix = '';
-        bx.push(parseFloat(tok));
-        by.push(parseFloat(tokens[i + 1]));
-        i += 2;
-      }
-    }
-    return {
-      parts,
-      tail: prefix,
-      bx: Float32Array.from(bx),
-      by: Float32Array.from(by)
-    };
   }
 
   let pageReady = !document.documentElement.classList.contains('is-loading');
@@ -117,22 +86,29 @@
     .then(text => {
       const m = text.match(/d="([^"]+)"/);
       if (!m) return;
-      const origD = m[1];
-      const parsed = parsePath(origD);
-      const count = parsed.bx.length;
+      const d = m[1];
+      const svgMarkup =
+        `<svg class="ency-logo-svg" viewBox="${VX} ${VY} ${VW} ${VH}" aria-hidden="true">` +
+          `<path fill="currentColor" fill-rule="evenodd" d="${d}"/>` +
+        `</svg>`;
 
       containers.forEach((el, idx) => {
         el.innerHTML =
-          `<svg class="ency-logo-svg" viewBox="${VX} ${VY} ${VW} ${VH}" aria-hidden="true">` +
-            `<path fill="currentColor" fill-rule="evenodd" d="${origD}"/>` +
-          `</svg>`;
+          `<span class="hero-logo-layer hero-logo-layer--sharp">${svgMarkup}</span>` +
+          `<span class="hero-logo-layer hero-logo-layer--melt" aria-hidden="true">${svgMarkup}</span>`;
         el.classList.add('is-ready');
 
         if (reduced.matches) return;
 
-        const pathEl = el.querySelector('path');
-        const gooId = `ency-hero-goo-${idx}`;
-        const { blur, matrix } = createCssGooFilter(gooId);
+        const sharpLayer = el.querySelector('.hero-logo-layer--sharp');
+        const meltLayer = el.querySelector('.hero-logo-layer--melt');
+
+        const revealId = `ency-hero-goo-${idx}`;
+        const hoverId = `ency-hero-svc-${idx}`;
+        const { blur, matrix } = createCssGooFilter(revealId, 0, 1, 0);
+        // Exact same subtle ~30% organic gooey effect as Services (.expertise-item)
+        const hoverGoo = createCssGooFilter(hoverId, 0, 1, 0);
+        meltLayer.style.filter = `url(#${hoverId})`;
 
         let revealed = false;
 
@@ -140,7 +116,7 @@
           const DUR = 1300;
           const t0 = performance.now();
           const START_STD = 36;
-          el.style.filter = `url(#${gooId})`;
+          el.style.filter = `url(#${revealId})`;
           el.style.opacity = '0';
 
           function frame(now) {
@@ -171,161 +147,63 @@
           window.addEventListener('rise:ready', playReveal, { once: true });
         }
 
-        // Viscous liquid outward spread:
-        // Spring-damped vertices + subtle organic wave + dynamic surface-tension gooey filter
+        // Subtle localized Services-style (~30% gooey) hover right around the cursor
         if (matchMedia('(hover: hover)').matches) {
-          const curX = new Float32Array(parsed.bx);
-          const curY = new Float32Array(parsed.by);
-          const vx = new Float32Array(count);
-          const vy = new Float32Array(count);
-          const centerX = VX + VW * 0.5;
-          const centerY = VY + VH * 0.5;
-
-          // Precompute outward unit direction and angle per vertex for smooth liquid ripples
-          const outX = new Float32Array(count);
-          const outY = new Float32Array(count);
-          const angles = new Float32Array(count);
-          for (let i = 0; i < count; i++) {
-            const dx = parsed.bx[i] - centerX;
-            const dy = parsed.by[i] - centerY;
-            const d = Math.hypot(dx, dy) || 1;
-            outX[i] = dx / d;
-            outY[i] = dy / d;
-            angles[i] = Math.atan2(dy, dx);
-          }
-
-          let active = false;
-          let ptrX = centerX, ptrY = centerY;
-          let smoothX = centerX, smoothY = centerY;
-          let velX = 0, velY = 0;
-          let gooLevel = 0;
-          let filterActive = false;
+          let tx = 50, ty = 50, cx = 50, cy = 50;
+          let targetAmt = 0, amt = 0;
+          let radiusPx = 96;
           let raf = null;
-          let lastTime = 0;
 
-          const RADIUS = 390;     // wide smooth influence radius in viewBox units
-          const PUSH = 155;       // strong outward fluid spill
-          const STIFFNESS = 0.042; // soft, silky liquid spring
-          const DAMPING = 0.84;    // viscous fluid damping with gentle organic settle
+          // Match Services hover parameters: std ~5.0, amp 7.5, off -2.5
+          const MAX_STD = 5.2;
+          const MAX_AMP = 7.5;
+          const MAX_OFF = -2.5;
 
-          function buildD() {
-            const out = new Array(count + 1);
-            for (let i = 0; i < count; i++) {
-              out[i] = parsed.parts[i] + curX[i].toFixed(1) + ' ' + curY[i].toFixed(1);
-            }
-            out[count] = parsed.tail;
-            return out.join('');
-          }
+          function tick() {
+            cx += (tx - cx) * 0.14;
+            cy += (ty - cy) * 0.14;
+            amt += (targetAmt - amt) * 0.10;
 
-          function tick(now) {
-            const dt = lastTime ? Math.min((now - lastTime) / 16.6667, 2) : 1;
-            lastTime = now;
-            const tSec = now * 0.0028;
-
-            const prevX = smoothX, prevY = smoothY;
-            const ptrLerp = 1 - Math.pow(1 - 0.14, dt);
-            smoothX += (ptrX - smoothX) * ptrLerp;
-            smoothY += (ptrY - smoothY) * ptrLerp;
-            velX = velX * 0.86 + (smoothX - prevX) * 0.55;
-            velY = velY * 0.86 + (smoothY - prevY) * 0.55;
-
-            let maxEnergy = 0;
-            let maxDisp = 0;
-            const r2 = RADIUS * RADIUS;
-            const damp = Math.pow(DAMPING, dt);
-
-            for (let i = 0; i < count; i++) {
-              const bx = parsed.bx[i];
-              const by = parsed.by[i];
-              let tx = bx;
-              let ty = by;
-
-              if (active) {
-                const dx = bx - smoothX;
-                const dy = by - smoothY;
-                const d2 = dx * dx + dy * dy;
-                if (d2 < r2) {
-                  const d = Math.sqrt(d2) || 1;
-                  // Smooth quintic-like bell falloff (zero hard edge)
-                  const u = 1 - d / RADIUS;
-                  const f = u * u * (3 - 2 * u);
-                  const fSoft = f * u;
-
-                  // Organic flowing liquid ripple around the contact area
-                  const wave = 1 + 0.28 * Math.sin(angles[i] * 5 + tSec * 1.9) + 0.16 * Math.cos(angles[i] * 3 - tSec * 1.3);
-
-                  // Blend radial push away from pointer + outward spill from logo center
-                  const dirX = (dx / d) * 0.55 + outX[i] * 0.45;
-                  const dirY = (dy / d) * 0.55 + outY[i] * 0.45;
-
-                  tx = bx + dirX * PUSH * fSoft * wave + velX * 1.9 * f;
-                  ty = by + dirY * PUSH * fSoft * wave + velY * 1.9 * f;
-                }
-              }
-
-              // Viscous spring-damper integration
-              vx[i] = (vx[i] + (tx - curX[i]) * STIFFNESS * dt) * damp;
-              vy[i] = (vy[i] + (ty - curY[i]) * STIFFNESS * dt) * damp;
-              curX[i] += vx[i] * dt;
-              curY[i] += vy[i] * dt;
-
-              const disp = Math.abs(curX[i] - bx) + Math.abs(curY[i] - by);
-              const spd = Math.abs(vx[i]) + Math.abs(vy[i]);
-              if (disp > maxDisp) maxDisp = disp;
-              if (disp + spd * 8 > maxEnergy) maxEnergy = disp + spd * 8;
-            }
-
-            // Dynamic surface-tension gooey filter proportional to fluid deformation
-            const targetGoo = Math.min(1, maxDisp / 95);
-            gooLevel += (targetGoo - gooLevel) * (1 - Math.pow(1 - 0.12, dt));
-
-            if (gooLevel > 0.015) {
-              if (!filterActive) {
-                el.style.filter = `url(#${gooId})`;
-                filterActive = true;
-              }
-              const std = 3.6 * gooLevel;
-              const amp = 1 + 12 * gooLevel;
-              const off = -4.2 * gooLevel;
-              blur.setAttribute('stdDeviation', std.toFixed(2));
-              matrix.setAttribute('values', matrixStr(amp, off));
-            } else if (filterActive) {
-              blur.setAttribute('stdDeviation', '0');
-              matrix.setAttribute('values', matrixStr(1, 0));
-              el.style.filter = '';
-              filterActive = false;
-            }
-
-            if (!active && maxEnergy < 0.25 && gooLevel <= 0.015) {
-              curX.set(parsed.bx);
-              curY.set(parsed.by);
-              vx.fill(0);
-              vy.fill(0);
-              pathEl.setAttribute('d', origD);
-              if (filterActive) {
-                blur.setAttribute('stdDeviation', '0');
-                matrix.setAttribute('values', matrixStr(1, 0));
-                el.style.filter = '';
-                filterActive = false;
-              }
+            if (amt < 0.008 && targetAmt === 0) {
+              amt = 0;
+              hoverGoo.blur.setAttribute('stdDeviation', '0');
+              hoverGoo.matrix.setAttribute('values', matrixStr(1, 0));
+              meltLayer.style.opacity = '0';
+              meltLayer.style.maskImage = '';
+              meltLayer.style.webkitMaskImage = '';
+              sharpLayer.style.maskImage = '';
+              sharpLayer.style.webkitMaskImage = '';
               raf = null;
-              lastTime = 0;
               return;
             }
 
-            pathEl.setAttribute('d', buildD());
+            const std = MAX_STD * amt;
+            const amp = 1 + (MAX_AMP - 1) * amt;
+            const off = MAX_OFF * amt;
+            hoverGoo.blur.setAttribute('stdDeviation', std.toFixed(2));
+            hoverGoo.matrix.setAttribute('values', matrixStr(amp, off));
+
+            const r = (radiusPx * (0.7 + 0.3 * amt)).toFixed(1) + 'px';
+            const pos = `${cx.toFixed(1)}% ${cy.toFixed(1)}%`;
+
+            // Seamless ultra-soft radial crossfade: no hard seam, subtle localized melt
+            const meltMask = `radial-gradient(circle ${r} at ${pos}, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 35%, rgba(0,0,0,0) 100%)`;
+            const sharpMask = `radial-gradient(circle ${r} at ${pos}, rgba(0,0,0,${(1 - amt).toFixed(3)}) 0%, rgba(0,0,0,${(1 - 0.85 * amt).toFixed(3)}) 35%, rgba(0,0,0,1) 100%)`;
+
+            meltLayer.style.opacity = amt.toFixed(3);
+            meltLayer.style.maskImage = meltMask;
+            meltLayer.style.webkitMaskImage = meltMask;
+            sharpLayer.style.maskImage = sharpMask;
+            sharpLayer.style.webkitMaskImage = sharpMask;
+
             raf = requestAnimationFrame(tick);
           }
 
           function kick() {
-            if (!raf) {
-              lastTime = 0;
-              raf = requestAnimationFrame(tick);
-            }
+            if (!raf) raf = requestAnimationFrame(tick);
           }
 
-          // Listen slightly beyond the logo's bounding box (+48px) so liquid begins reaching out smoothly
-          const MARGIN = 48;
+          const MARGIN = 24;
           window.addEventListener('pointermove', ev => {
             if (ev.pointerType === 'touch' || !revealed) return;
             const rect = el.getBoundingClientRect();
@@ -336,23 +214,21 @@
               ev.clientY <= rect.bottom + MARGIN;
 
             if (inside) {
-              ptrX = VX + ((ev.clientX - rect.left) / rect.width) * VW;
-              ptrY = VY + ((ev.clientY - rect.top) / rect.height) * VH;
-              if (!active) {
-                smoothX = ptrX;
-                smoothY = ptrY;
-                active = true;
-              }
+              tx = ((ev.clientX - rect.left) / rect.width) * 100;
+              ty = ((ev.clientY - rect.top) / rect.height) * 100;
+              radiusPx = Math.max(76, rect.width * 0.48);
+              if (amt < 0.02) { cx = tx; cy = ty; }
+              targetAmt = 1;
               kick();
-            } else if (active) {
-              active = false;
+            } else if (targetAmt !== 0) {
+              targetAmt = 0;
               kick();
             }
           }, { passive: true });
 
           window.addEventListener('pointerleave', () => {
-            if (active) {
-              active = false;
+            if (targetAmt !== 0) {
+              targetAmt = 0;
               kick();
             }
           });
