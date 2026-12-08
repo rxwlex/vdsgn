@@ -6,11 +6,11 @@
 .site-header a{pointer-events:auto;width:fit-content}
 .site-header nav{display:flex;gap:24px;color:inherit}
 .studio-label{position:relative;display:block;width:calc(88 * var(--unit));min-width:54px;max-width:108px;color:inherit}
-.studio-logo{display:block;width:100%;aspect-ratio:880/840;transition:opacity .38s var(--ease-out),transform .45s var(--ease-inout);transform-origin:0 0}
-.studio-wordmark{position:absolute;left:0;top:0;white-space:nowrap;opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .35s var(--ease-out),transform .42s var(--ease-inout)}
+.studio-logo{display:block;width:100%;aspect-ratio:880/840}
+.studio-wordmark{display:none;white-space:nowrap}
 .site-header.is-scrolled .studio-label{width:fit-content;min-width:0}
-.site-header.is-scrolled .studio-logo{opacity:0;transform:scale(.82);pointer-events:none}
-.site-header.is-scrolled .studio-wordmark{opacity:1;transform:none;pointer-events:auto}
+.site-header.is-scrolled .studio-logo{display:none}
+.site-header.is-scrolled .studio-wordmark{display:block}
 .ency-logo-svg{display:block;width:100%;height:100%;overflow:visible}
 .header-contact{position:fixed;z-index:21;top:16px;right:var(--edge);display:inline-flex;align-items:center;gap:8px;min-height:0;padding:0;background:transparent;color:var(--paper);mix-blend-mode:difference;font-size:var(--small);font-weight:600;line-height:1.2}
 .menu-toggle{display:none;position:fixed;z-index:110;top:10px;right:10px;width:40px;height:40px;border:0;padding:0;background:transparent;color:var(--paper);mix-blend-mode:difference;cursor:pointer;align-items:center;justify-content:center}

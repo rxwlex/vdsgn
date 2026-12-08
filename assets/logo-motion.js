@@ -179,23 +179,79 @@
 
         const trigger = el.closest('.studio-label') || el;
         const header = el.closest('.site-header');
-        const syncScroll = () => {
-          if (!header) return;
-          const scrolled = window.scrollY >= 80;
-          header.classList.toggle('is-scrolled', scrolled);
-          if (scrolled) { stop(); el.style.filter = ''; }
-        };
-        syncScroll();
-        window.addEventListener('scroll', syncScroll, { passive: true });
+        let isScrolled = window.scrollY >= 80;
+        let morphRaf = null;
+
+        if (header) header.classList.toggle('is-scrolled', isScrolled);
+
+        // Liquid gooey morph between SVG logo <-> © ency (same physics as preloader steps)
+        function morphScrollState(nextScrolled) {
+          if (!header || nextScrolled === isScrolled) return;
+          isScrolled = nextScrolled;
+          stop();
+          el.style.filter = '';
+          if (morphRaf) { cancelAnimationFrame(morphRaf); morphRaf = null; }
+
+          const OUT_MS = 190;
+          const IN_MS = 280;
+          const PEAK_STD = 14;
+          const PEAK_AMP = 14;
+          const PEAK_OFF = -5;
+          let swapped = false;
+          const t0 = performance.now();
+
+          trigger.style.filter = `url(#${fid})`;
+
+          function step(now) {
+            const elapsed = now - t0;
+            if (elapsed < OUT_MS) {
+              const p = elapsed / OUT_MS;
+              const e = p * p;
+              blur.setAttribute('stdDeviation', (PEAK_STD * e).toFixed(2));
+              matrix.setAttribute('values', matrixStr(1 + (PEAK_AMP - 1) * e, PEAK_OFF * e));
+              trigger.style.opacity = (1 - 0.65 * e).toFixed(3);
+              morphRaf = requestAnimationFrame(step);
+            } else {
+              if (!swapped) {
+                swapped = true;
+                header.classList.toggle('is-scrolled', isScrolled);
+              }
+              const p = Math.min((elapsed - OUT_MS) / IN_MS, 1);
+              const e = easeOut(p);
+              blur.setAttribute('stdDeviation', (PEAK_STD * (1 - e)).toFixed(2));
+              matrix.setAttribute('values', matrixStr(PEAK_AMP + (1 - PEAK_AMP) * e, PEAK_OFF * (1 - e)));
+              trigger.style.opacity = (0.35 + 0.65 * e).toFixed(3);
+              if (p < 1) {
+                morphRaf = requestAnimationFrame(step);
+              } else {
+                morphRaf = null;
+                blur.setAttribute('stdDeviation', '0');
+                matrix.setAttribute('values', matrixStr(1, 0));
+                trigger.style.filter = '';
+                trigger.style.opacity = '';
+              }
+            }
+          }
+          morphRaf = requestAnimationFrame(step);
+        }
+
+        window.addEventListener('scroll', () => {
+          const want = window.scrollY >= 80;
+          if (want !== isScrolled) morphScrollState(want);
+        }, { passive: true });
 
         trigger.addEventListener('pointerenter', ev => {
-          if (ev.pointerType !== 'touch' && (!header || !header.classList.contains('is-scrolled'))) playHover(true);
+          if (ev.pointerType !== 'touch' && !isScrolled && !morphRaf) playHover(true);
         });
-        trigger.addEventListener('pointerleave', () => playHover(false));
+        trigger.addEventListener('pointerleave', () => {
+          if (!morphRaf) playHover(false);
+        });
         trigger.addEventListener('focus', () => {
-          if (!header || !header.classList.contains('is-scrolled')) playHover(true);
+          if (!isScrolled && !morphRaf) playHover(true);
         });
-        trigger.addEventListener('blur', () => playHover(false));
+        trigger.addEventListener('blur', () => {
+          if (!morphRaf) playHover(false);
+        });
       });
     })
     .catch(() => {});
