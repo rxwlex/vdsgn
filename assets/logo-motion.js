@@ -54,10 +54,10 @@
     }
     const filter = document.createElementNS(ns, 'filter');
     filter.id = id;
-    filter.setAttribute('x', '-60%');
-    filter.setAttribute('y', '-60%');
-    filter.setAttribute('width', '220%');
-    filter.setAttribute('height', '220%');
+    filter.setAttribute('x', '-80%');
+    filter.setAttribute('y', '-80%');
+    filter.setAttribute('width', '260%');
+    filter.setAttribute('height', '260%');
     filter.setAttribute('color-interpolation-filters', 'sRGB');
 
     const blur = document.createElementNS(ns, 'feGaussianBlur');
@@ -76,10 +76,9 @@
     return { blur, matrix };
   }
 
-  // Parse SVG path d (M / C / Z) into compact typed arrays for fast 60fps vertex deformation
   function parsePath(d) {
     const tokens = d.match(/[MCZ]|-?\d+(?:\.\d+)?/g) || [];
-    const parts = []; // strings before each (x,y) pair
+    const parts = [];
     const bx = [];
     const by = [];
     let prefix = '';
@@ -132,8 +131,8 @@
         if (reduced.matches) return;
 
         const pathEl = el.querySelector('path');
-        const revealId = `ency-hero-goo-${idx}`;
-        const { blur, matrix } = createCssGooFilter(revealId);
+        const gooId = `ency-hero-goo-${idx}`;
+        const { blur, matrix } = createCssGooFilter(gooId);
 
         let revealed = false;
 
@@ -141,7 +140,7 @@
           const DUR = 1300;
           const t0 = performance.now();
           const START_STD = 36;
-          el.style.filter = `url(#${revealId})`;
+          el.style.filter = `url(#${gooId})`;
           el.style.opacity = '0';
 
           function frame(now) {
@@ -172,21 +171,42 @@
           window.addEventListener('rise:ready', playReveal, { once: true });
         }
 
-        // Outward liquid vertex spread: SVG path itself flows outward where the cursor touches
+        // Viscous liquid outward spread:
+        // Spring-damped vertices + subtle organic wave + dynamic surface-tension gooey filter
         if (matchMedia('(hover: hover)').matches) {
           const curX = new Float32Array(parsed.bx);
           const curY = new Float32Array(parsed.by);
+          const vx = new Float32Array(count);
+          const vy = new Float32Array(count);
           const centerX = VX + VW * 0.5;
           const centerY = VY + VH * 0.5;
 
-          let hovering = false;
+          // Precompute outward unit direction and angle per vertex for smooth liquid ripples
+          const outX = new Float32Array(count);
+          const outY = new Float32Array(count);
+          const angles = new Float32Array(count);
+          for (let i = 0; i < count; i++) {
+            const dx = parsed.bx[i] - centerX;
+            const dy = parsed.by[i] - centerY;
+            const d = Math.hypot(dx, dy) || 1;
+            outX[i] = dx / d;
+            outY[i] = dy / d;
+            angles[i] = Math.atan2(dy, dx);
+          }
+
+          let active = false;
           let ptrX = centerX, ptrY = centerY;
           let smoothX = centerX, smoothY = centerY;
           let velX = 0, velY = 0;
+          let gooLevel = 0;
+          let filterActive = false;
           let raf = null;
+          let lastTime = 0;
 
-          const RADIUS = 280;      // influence radius in viewBox units
-          const PUSH = 105;        // outward liquid spread amplitude
+          const RADIUS = 390;     // wide smooth influence radius in viewBox units
+          const PUSH = 155;       // strong outward fluid spill
+          const STIFFNESS = 0.042; // soft, silky liquid spring
+          const DAMPING = 0.84;    // viscous fluid damping with gentle organic settle
 
           function buildD() {
             const out = new Array(count + 1);
@@ -197,15 +217,22 @@
             return out.join('');
           }
 
-          function tick() {
-            const prevX = smoothX, prevY = smoothY;
-            smoothX += (ptrX - smoothX) * 0.22;
-            smoothY += (ptrY - smoothY) * 0.22;
-            velX = velX * 0.78 + (smoothX - prevX) * 0.45;
-            velY = velY * 0.78 + (smoothY - prevY) * 0.45;
+          function tick(now) {
+            const dt = lastTime ? Math.min((now - lastTime) / 16.6667, 2) : 1;
+            lastTime = now;
+            const tSec = now * 0.0028;
 
-            let maxDelta = 0;
+            const prevX = smoothX, prevY = smoothY;
+            const ptrLerp = 1 - Math.pow(1 - 0.14, dt);
+            smoothX += (ptrX - smoothX) * ptrLerp;
+            smoothY += (ptrY - smoothY) * ptrLerp;
+            velX = velX * 0.86 + (smoothX - prevX) * 0.55;
+            velY = velY * 0.86 + (smoothY - prevY) * 0.55;
+
+            let maxEnergy = 0;
+            let maxDisp = 0;
             const r2 = RADIUS * RADIUS;
+            const damp = Math.pow(DAMPING, dt);
 
             for (let i = 0; i < count; i++) {
               const bx = parsed.bx[i];
@@ -213,41 +240,76 @@
               let tx = bx;
               let ty = by;
 
-              if (hovering) {
+              if (active) {
                 const dx = bx - smoothX;
                 const dy = by - smoothY;
                 const d2 = dx * dx + dy * dy;
                 if (d2 < r2) {
                   const d = Math.sqrt(d2) || 1;
-                  const falloff = 1 - d / RADIUS;
-                  const f2 = falloff * falloff;
+                  // Smooth quintic-like bell falloff (zero hard edge)
+                  const u = 1 - d / RADIUS;
+                  const f = u * u * (3 - 2 * u);
+                  const fSoft = f * u;
 
-                  // Push outward away from cursor + outward from logo center so ink spills outward
-                  const odx = bx - centerX;
-                  const ody = by - centerY;
-                  const od = Math.hypot(odx, ody) || 1;
+                  // Organic flowing liquid ripple around the contact area
+                  const wave = 1 + 0.28 * Math.sin(angles[i] * 5 + tSec * 1.9) + 0.16 * Math.cos(angles[i] * 3 - tSec * 1.3);
 
-                  const pushX = (dx / d) * 0.65 + (odx / od) * 0.35;
-                  const pushY = (dy / d) * 0.65 + (ody / od) * 0.35;
+                  // Blend radial push away from pointer + outward spill from logo center
+                  const dirX = (dx / d) * 0.55 + outX[i] * 0.45;
+                  const dirY = (dy / d) * 0.55 + outY[i] * 0.45;
 
-                  tx = bx + pushX * PUSH * f2 + velX * 1.4 * f2;
-                  ty = by + pushY * PUSH * f2 + velY * 1.4 * f2;
+                  tx = bx + dirX * PUSH * fSoft * wave + velX * 1.9 * f;
+                  ty = by + dirY * PUSH * fSoft * wave + velY * 1.9 * f;
                 }
               }
 
-              const ease = hovering ? 0.16 : 0.11;
-              curX[i] += (tx - curX[i]) * ease;
-              curY[i] += (ty - curY[i]) * ease;
+              // Viscous spring-damper integration
+              vx[i] = (vx[i] + (tx - curX[i]) * STIFFNESS * dt) * damp;
+              vy[i] = (vy[i] + (ty - curY[i]) * STIFFNESS * dt) * damp;
+              curX[i] += vx[i] * dt;
+              curY[i] += vy[i] * dt;
 
-              const err = Math.abs(curX[i] - bx) + Math.abs(curY[i] - by);
-              if (err > maxDelta) maxDelta = err;
+              const disp = Math.abs(curX[i] - bx) + Math.abs(curY[i] - by);
+              const spd = Math.abs(vx[i]) + Math.abs(vy[i]);
+              if (disp > maxDisp) maxDisp = disp;
+              if (disp + spd * 8 > maxEnergy) maxEnergy = disp + spd * 8;
             }
 
-            if (!hovering && maxDelta < 0.25) {
+            // Dynamic surface-tension gooey filter proportional to fluid deformation
+            const targetGoo = Math.min(1, maxDisp / 95);
+            gooLevel += (targetGoo - gooLevel) * (1 - Math.pow(1 - 0.12, dt));
+
+            if (gooLevel > 0.015) {
+              if (!filterActive) {
+                el.style.filter = `url(#${gooId})`;
+                filterActive = true;
+              }
+              const std = 3.6 * gooLevel;
+              const amp = 1 + 12 * gooLevel;
+              const off = -4.2 * gooLevel;
+              blur.setAttribute('stdDeviation', std.toFixed(2));
+              matrix.setAttribute('values', matrixStr(amp, off));
+            } else if (filterActive) {
+              blur.setAttribute('stdDeviation', '0');
+              matrix.setAttribute('values', matrixStr(1, 0));
+              el.style.filter = '';
+              filterActive = false;
+            }
+
+            if (!active && maxEnergy < 0.25 && gooLevel <= 0.015) {
               curX.set(parsed.bx);
               curY.set(parsed.by);
+              vx.fill(0);
+              vy.fill(0);
               pathEl.setAttribute('d', origD);
+              if (filterActive) {
+                blur.setAttribute('stdDeviation', '0');
+                matrix.setAttribute('values', matrixStr(1, 0));
+                el.style.filter = '';
+                filterActive = false;
+              }
               raf = null;
+              lastTime = 0;
               return;
             }
 
@@ -256,25 +318,43 @@
           }
 
           function kick() {
-            if (!raf) raf = requestAnimationFrame(tick);
+            if (!raf) {
+              lastTime = 0;
+              raf = requestAnimationFrame(tick);
+            }
           }
 
-          el.addEventListener('pointermove', ev => {
+          // Listen slightly beyond the logo's bounding box (+48px) so liquid begins reaching out smoothly
+          const MARGIN = 48;
+          window.addEventListener('pointermove', ev => {
             if (ev.pointerType === 'touch' || !revealed) return;
             const rect = el.getBoundingClientRect();
-            ptrX = VX + ((ev.clientX - rect.left) / rect.width) * VW;
-            ptrY = VY + ((ev.clientY - rect.top) / rect.height) * VH;
-            if (!hovering) {
-              smoothX = ptrX;
-              smoothY = ptrY;
-              hovering = true;
-            }
-            kick();
-          });
+            const inside =
+              ev.clientX >= rect.left - MARGIN &&
+              ev.clientX <= rect.right + MARGIN &&
+              ev.clientY >= rect.top - MARGIN &&
+              ev.clientY <= rect.bottom + MARGIN;
 
-          el.addEventListener('pointerleave', () => {
-            hovering = false;
-            kick();
+            if (inside) {
+              ptrX = VX + ((ev.clientX - rect.left) / rect.width) * VW;
+              ptrY = VY + ((ev.clientY - rect.top) / rect.height) * VH;
+              if (!active) {
+                smoothX = ptrX;
+                smoothY = ptrY;
+                active = true;
+              }
+              kick();
+            } else if (active) {
+              active = false;
+              kick();
+            }
+          }, { passive: true });
+
+          window.addEventListener('pointerleave', () => {
+            if (active) {
+              active = false;
+              kick();
+            }
           });
         }
       });
