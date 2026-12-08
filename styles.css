@@ -25,9 +25,9 @@
 .is-loading.is-revealing .menu-toggle{visibility:visible;opacity:0}
 
 /* Hero */
-.studio-intro{position:relative;height:calc(505 * var(--unit));min-height:420px;isolation:isolate}
-.intro-description{position:absolute;left:var(--edge);top:calc(52% - 1.02 * clamp(36px,4.45vw,76px));font-size:clamp(12px,.85vw,15px);font-weight:500;line-height:1.35;color:var(--ink)}
-.studio-intro h1{position:absolute;left:calc(448 * var(--unit));top:52%;transform:translateY(-50%);width:fit-content;pointer-events:none;user-select:none;font-size:clamp(36px,4.45vw,76px);font-weight:700;line-height:1.02;letter-spacing:-.03em;color:var(--ink);z-index:2}
+.studio-intro{position:relative;padding:calc(200 * var(--unit)) 0;isolation:isolate}
+.intro-description{position:absolute;left:var(--edge);top:calc(200 * var(--unit));font-size:clamp(12px,.85vw,15px);font-weight:500;line-height:1.35;color:var(--ink)}
+.studio-intro h1{position:relative;margin-left:calc(448 * var(--unit));width:fit-content;pointer-events:none;user-select:none;font-size:clamp(36px,4.45vw,76px);font-weight:700;line-height:1.02;letter-spacing:-.03em;color:var(--ink);z-index:2}
 .intro-line{display:block}
 .intro-line-right{text-align:right}
 .intro-scroll{display:none}
@@ -160,7 +160,7 @@ html.lenis,html.lenis body{height:auto}.lenis.lenis-smooth{scroll-behavior:auto!
 
   /* Mobile Hero (Frame 2147236705) */
   .studio-intro{height:100svh;min-height:600px;padding:72px var(--edge) max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:space-between;gap:24px}
-  .studio-intro h1{position:static;transform:none;width:100%;font-size:clamp(44px,13.5vw,66px);line-height:.99;letter-spacing:-.035em;order:1;margin:auto 0}
+  .studio-intro h1{position:static;transform:none;margin-left:0;width:100%;font-size:clamp(44px,13.5vw,66px);line-height:.99;letter-spacing:-.035em;order:1;margin:auto 0}
   .studio-intro h1 .intro-line{white-space:normal}
   .intro-description{position:static;transform:none;max-width:165px;font-size:14px;line-height:1.36;order:2}
   .intro-scroll{display:none}
