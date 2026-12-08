@@ -82,6 +82,14 @@
           `</svg>`;
         el.classList.add('is-ready');
 
+        const label = el.closest('.studio-label');
+        if (label && !label.querySelector('.studio-wordmark')) {
+          const wm = document.createElement('span');
+          wm.className = 'studio-wordmark';
+          wm.textContent = '© ency';
+          label.appendChild(wm);
+        }
+
         if (reduced.matches) return;
 
         const fid = `ency-logo-goo-${idx}`;
@@ -170,11 +178,23 @@
         }
 
         const trigger = el.closest('.studio-label') || el;
+        const header = el.closest('.site-header');
+        const syncScroll = () => {
+          if (!header) return;
+          const scrolled = window.scrollY >= 80;
+          header.classList.toggle('is-scrolled', scrolled);
+          if (scrolled) { stop(); el.style.filter = ''; }
+        };
+        syncScroll();
+        window.addEventListener('scroll', syncScroll, { passive: true });
+
         trigger.addEventListener('pointerenter', ev => {
-          if (ev.pointerType !== 'touch') playHover(true);
+          if (ev.pointerType !== 'touch' && (!header || !header.classList.contains('is-scrolled'))) playHover(true);
         });
         trigger.addEventListener('pointerleave', () => playHover(false));
-        trigger.addEventListener('focus', () => playHover(true));
+        trigger.addEventListener('focus', () => {
+          if (!header || !header.classList.contains('is-scrolled')) playHover(true);
+        });
         trigger.addEventListener('blur', () => playHover(false));
       });
     })
