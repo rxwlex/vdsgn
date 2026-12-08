@@ -91,12 +91,13 @@
           trigger.appendChild(wm);
         }
 
-        let isScrolled = window.scrollY >= 80;
+        const SCROLL_THRESHOLD = 24;
+        let isScrolled = window.scrollY >= SCROLL_THRESHOLD;
         if (header) header.classList.toggle('is-scrolled', isScrolled);
 
         if (reduced.matches) {
           window.addEventListener('scroll', () => {
-            const want = window.scrollY >= 80;
+            const want = window.scrollY >= SCROLL_THRESHOLD;
             if (want !== isScrolled) {
               isScrolled = want;
               if (header) header.classList.toggle('is-scrolled', isScrolled);
@@ -213,7 +214,7 @@
         }
 
         window.addEventListener('scroll', () => {
-          const want = window.scrollY >= 80;
+          const want = window.scrollY >= SCROLL_THRESHOLD;
           if (want !== isScrolled) morphScrollState(want);
         }, { passive: true });
       });
