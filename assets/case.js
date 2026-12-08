@@ -10,7 +10,7 @@
     galleryLabel: name => `${name} project images`,
     screenAlt: (name, i) => `${name} — screen ${i}`,
     projectAlt: name => `${name} project`,
-    fallbackAbout: name => `${name} — vdsgn`
+    fallbackAbout: name => `${name} — Ency Agency`
   } : {
     notFound: 'Проект не найден',
     projects: 'Проекты',
@@ -20,7 +20,7 @@
     galleryLabel: name => `Изображения проекта ${name}`,
     screenAlt: (name, i) => `${name} — экран ${i}`,
     projectAlt: name => `Проект ${name}`,
-    fallbackAbout: name => `Проект ${name} — vdsgn`
+    fallbackAbout: name => `Проект ${name} — Ency Agency`
   };
 
   const cases = window.RISE_CASES || [];
@@ -46,16 +46,16 @@
   if (!item) {
     title.textContent = t.notFound;
     crumb.textContent = t.notFound;
-    document.title = `${t.notFound} — vdsgn`;
+    document.title = `${t.notFound} — Ency Agency`;
     return;
   }
 
-  const pageTitle = `${item.title} — vdsgn`;
+  const pageTitle = `${item.title} — Ency Agency`;
   const cleanAbout = (item.about || t.fallbackAbout(item.title)).replace(/\s+/g, ' ').trim();
-  const ruUrl = `https://www.vdsgn.com/case.html?p=${encodeURIComponent(item.slug)}`;
-  const enUrl = `https://www.vdsgn.com/en/case.html?p=${encodeURIComponent(item.slug)}`;
+  const ruUrl = `https://ency.agency/case.html?p=${encodeURIComponent(item.slug)}`;
+  const enUrl = `https://ency.agency/en/case.html?p=${encodeURIComponent(item.slug)}`;
   const canonicalUrl = isEn ? enUrl : ruUrl;
-  const ogImage = item.cover?.startsWith('http') ? item.cover : `https://www.vdsgn.com/${item.cover}`;
+  const ogImage = item.cover?.startsWith('http') ? item.cover : `https://ency.agency/${item.cover}`;
   const resolveAsset = src => (src && !src.startsWith('http') && !src.startsWith('../')) ? assetPrefix + src : src;
 
   title.textContent = item.title;
@@ -89,12 +89,12 @@
         inLanguage: isEn ? 'en' : 'ru',
         datePublished: item.year || '2026',
         keywords: item.tags || 'UX/UI, Web Design',
-        creator: { '@type': 'Organization', name: 'vdsgn', url: 'https://www.vdsgn.com/' }
+        creator: { '@type': 'Organization', name: 'Ency Agency', url: 'https://ency.agency/' }
       },
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: t.projects, item: isEn ? 'https://www.vdsgn.com/en/#selected-work' : 'https://www.vdsgn.com/#selected-work' },
+          { '@type': 'ListItem', position: 1, name: t.projects, item: isEn ? 'https://ency.agency/en/#selected-work' : 'https://ency.agency/#selected-work' },
           { '@type': 'ListItem', position: 2, name: item.title, item: canonicalUrl }
         ]
       }
