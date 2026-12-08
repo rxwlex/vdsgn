@@ -155,12 +155,12 @@
           isScrolled = nextScrolled;
           stop();
 
-          const OUT_MS = 320;
-          const IN_MS = 520;
-          const outStd = leavingWordmark ? 4.5 : 14;
+          const OUT_MS = 520;
+          const IN_MS = 560;
+          const outStd = leavingWordmark ? 4.5 : 16;
           const outAmp = leavingWordmark ? 10 : 14;
           const outOff = leavingWordmark ? -3.2 : -5;
-          const inStd = isScrolled ? 4.5 : 14;
+          const inStd = isScrolled ? 4.5 : 16;
           const inAmp = isScrolled ? 10 : 14;
           const inOff = isScrolled ? -3.2 : -5;
 
@@ -171,10 +171,13 @@
           function step(now) {
             const elapsed = now - t0;
             if (elapsed < OUT_MS) {
-              const e = easeInOut(elapsed / OUT_MS);
+              const p = elapsed / OUT_MS;
+              const e = easeInOut(p);
+              // Keep full opacity while melting first, then fade smoothly to 0 in the second half
+              const fade = p < 0.42 ? 0 : easeInOut((p - 0.42) / 0.58);
               blur.setAttribute('stdDeviation', (outStd * e).toFixed(2));
               matrix.setAttribute('values', matrixStr(1 + (outAmp - 1) * e, outOff * e));
-              trigger.style.opacity = (1 - e).toFixed(3);
+              trigger.style.opacity = (1 - fade).toFixed(3);
               raf = requestAnimationFrame(step);
             } else {
               if (!swapped) {
