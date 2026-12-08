@@ -72,10 +72,10 @@
       vec2 aspect = vec2(u_res.x / u_res.y, 1.0);
       float d1 = length((uv - u_mouse) * aspect);
       float d2 = length((uv - u_trail) * aspect);
-      float r1 = 0.34;
-      float r2 = 0.28;
+      float r1 = 0.37;
+      float r2 = 0.31;
       float f1 = smoothstep(r1, 0.0, d1);
-      float f2 = smoothstep(r2, 0.0, d2) * 0.55;
+      float f2 = smoothstep(r2, 0.0, d2) * 0.62;
       float f = clamp(max(f1, f2), 0.0, 1.0);
       return f * f * (3.0 - 2.0 * f) * u_hover;
     }
@@ -95,8 +95,8 @@
       }
 
       // Spatially varying Gaussian blur radius in UV units:
-      // Reveal goes wide (0.055), localized cursor hover stays subtle like Services (0.020)
-      float sigma = max(u_reveal * 0.055, loc * 0.020);
+      // Reveal goes wide (0.055), localized cursor hover slightly richer (~+5% over Services)
+      float sigma = max(u_reveal * 0.055, loc * 0.0235);
       vec2 stepUV = vec2(sigma * (u_res.y / u_res.x), sigma) * 0.42;
 
       // Smooth 7x7 isotropic Gaussian kernel (49 taps) for silky ink edges with zero banding
@@ -114,11 +114,11 @@
       float blurred = sum / wSum;
 
       // Exact same feColorMatrix alpha-threshold gooey curve as text-motion.js:
-      // reveal: amp 1->20, off 0->-8; cursor hover (Services ~30%): amp 1->9.5, off 0->-3.4
+      // reveal: amp 1->20, off 0->-8; cursor hover: slightly stronger organic melt
       float revAmp = 1.0 + 19.0 * u_reveal;
       float revOff = -8.0 * u_reveal;
-      float locAmp = 1.0 + 8.5 * loc;
-      float locOff = -3.4 * loc;
+      float locAmp = 1.0 + 9.6 * loc;
+      float locOff = -3.85 * loc;
 
       float amp = max(revAmp, locAmp);
       float off = min(revOff, locOff);
@@ -239,6 +239,7 @@
       let tmx = 0.5, tmy = 0.5;
       let targetHover = 0, hoverAmt = 0;
       let raf = null;
+      let lastNow = 0;
 
       function renderFrame() {
         gl.clearColor(0, 0, 0, 0);
@@ -252,6 +253,8 @@
       }
 
       function tick(now) {
+        const dt = lastNow ? Math.min((now - lastNow) / 16.6667, 2.5) : 1;
+        lastNow = now;
         let keepRunning = false;
 
         if (revealing) {
@@ -269,29 +272,41 @@
           }
         }
 
-        // Smooth viscous cursor follow + trailing wake
-        const rate = targetHover > hoverAmt ? 0.13 : 0.085;
-        hoverAmt += (targetHover - hoverAmt) * rate;
-        smx += (mx - smx) * 0.18;
-        smy += (my - smy) * 0.18;
-        tmx += (smx - tmx) * 0.075;
-        tmy += (smy - tmy) * 0.075;
+        // Frame-rate independent, silky viscous follow + liquid trailing wake
+        const baseRate = targetHover > hoverAmt ? 0.085 : 0.055;
+        const hLerp = 1 - Math.pow(1 - baseRate, dt);
+        const mLerp = 1 - Math.pow(1 - 0.12, dt);
+        const tLerp = 1 - Math.pow(1 - 0.048, dt);
+
+        hoverAmt += (targetHover - hoverAmt) * hLerp;
+        smx += (mx - smx) * mLerp;
+        smy += (my - smy) * mLerp;
+        tmx += (smx - tmx) * tLerp;
+        tmy += (smy - tmy) * tLerp;
 
         const moving =
           Math.abs(mx - smx) + Math.abs(my - smy) +
-          Math.abs(smx - tmx) + Math.abs(smy - tmy) > 0.0015;
+          Math.abs(smx - tmx) + Math.abs(smy - tmy) > 0.0008;
 
-        if (hoverAmt > 0.004 || targetHover > 0 || moving) {
-          if (hoverAmt < 0.004 && targetHover === 0) hoverAmt = 0;
+        if (hoverAmt > 0.002 || targetHover > 0 || moving) {
+          if (hoverAmt < 0.002 && targetHover === 0) hoverAmt = 0;
           else keepRunning = true;
         }
 
         renderFrame();
-        raf = keepRunning ? requestAnimationFrame(tick) : null;
+        if (keepRunning) {
+          raf = requestAnimationFrame(tick);
+        } else {
+          raf = null;
+          lastNow = 0;
+        }
       }
 
       function kick() {
-        if (!raf) raf = requestAnimationFrame(tick);
+        if (!raf) {
+          lastNow = 0;
+          raf = requestAnimationFrame(tick);
+        }
       }
 
       function startReveal() {
