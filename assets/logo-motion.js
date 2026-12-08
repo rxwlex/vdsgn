@@ -142,17 +142,18 @@
           raf = requestAnimationFrame(frame);
         }
 
-        // Smooth liquid gooey morph between SVG logo <-> © ency on scroll
+        // Full zero-point liquid gooey morph between SVG logo <-> © ency on scroll:
+        // melts completely to opacity 0 (std 0->42), swaps invisibly at 0, then crystallizes out (std 42->0)
         function morphScrollState(nextScrolled) {
           if (!header || nextScrolled === isScrolled) return;
           isScrolled = nextScrolled;
           stop();
 
-          const OUT_MS = 320;
-          const IN_MS = 480;
-          const PEAK_STD = 18;
-          const PEAK_AMP = 16;
-          const PEAK_OFF = -6;
+          const OUT_MS = 340;
+          const IN_MS = 680;
+          const PEAK_STD = 42;
+          const PEAK_AMP = 20;
+          const PEAK_OFF = -8;
           let swapped = false;
           const t0 = performance.now();
 
@@ -164,18 +165,20 @@
               const e = easeInOut(elapsed / OUT_MS);
               blur.setAttribute('stdDeviation', (PEAK_STD * e).toFixed(2));
               matrix.setAttribute('values', matrixStr(1 + (PEAK_AMP - 1) * e, PEAK_OFF * e));
-              trigger.style.opacity = (1 - 0.72 * e).toFixed(3);
+              trigger.style.opacity = (1 - e).toFixed(3);
               raf = requestAnimationFrame(step);
             } else {
               if (!swapped) {
                 swapped = true;
+                trigger.style.opacity = '0';
                 header.classList.toggle('is-scrolled', isScrolled);
               }
               const p = Math.min((elapsed - OUT_MS) / IN_MS, 1);
               const e = easeOut(p);
+              const op = easeInOut(Math.min(1, p * 1.45));
               blur.setAttribute('stdDeviation', (PEAK_STD * (1 - e)).toFixed(2));
               matrix.setAttribute('values', matrixStr(PEAK_AMP + (1 - PEAK_AMP) * e, PEAK_OFF * (1 - e)));
-              trigger.style.opacity = (0.28 + 0.72 * e).toFixed(3);
+              trigger.style.opacity = op.toFixed(3);
               if (p < 1) {
                 raf = requestAnimationFrame(step);
               } else {
