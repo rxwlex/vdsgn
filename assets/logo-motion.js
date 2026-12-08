@@ -87,8 +87,40 @@
         if (trigger && !trigger.querySelector('.studio-wordmark')) {
           const wm = document.createElement('span');
           wm.className = 'studio-wordmark';
-          wm.textContent = '© ency';
+          wm.setAttribute('data-char-roll', '');
+          const labelText = '© ency';
+          const word = document.createElement('span');
+          word.className = 'char-roll-word';
+          Array.from(labelText).forEach((ch, ci) => {
+            const slot = document.createElement('span');
+            slot.className = 'char-roll-slot';
+            const d = ci * 45;
+            const top = document.createElement('span');
+            top.className = 'char-roll-top';
+            top.style.setProperty('--char-d', d + 'ms');
+            top.textContent = ch === ' ' ? '\u00a0' : ch;
+            const shadow = document.createElement('span');
+            shadow.className = 'char-roll-shadow';
+            shadow.setAttribute('aria-hidden', 'true');
+            shadow.style.setProperty('--char-d', d + 'ms');
+            shadow.textContent = ch === ' ' ? '\u00a0' : ch;
+            slot.append(top, shadow);
+            word.appendChild(slot);
+          });
+          wm.appendChild(word);
           trigger.appendChild(wm);
+        }
+
+        // Click on logo or © ency: on home page scroll smoothly to top; on case pages navigate to home
+        if (trigger && trigger.tagName === 'A') {
+          trigger.addEventListener('click', ev => {
+            const p = location.pathname;
+            const onHome = p === '/' || p === '/index.html' || p === '/en/' || p === '/en/index.html';
+            if (onHome) {
+              ev.preventDefault();
+              window.scrollTo({ top: 0, behavior: reduced.matches ? 'auto' : 'smooth' });
+            }
+          });
         }
 
         const SCROLL_THRESHOLD = 24;
