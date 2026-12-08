@@ -41,7 +41,7 @@
   const matrixStr = (amp, off) =>
     `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${amp.toFixed(3)} ${off.toFixed(3)}`;
 
-  // Hardware separable SVG gooey filter used ONLY for the wide initial load reveal (zero banding)
+  // Hardware separable SVG gooey filter for wide initial load reveal (zero banding)
   function createRevealFilter(id) {
     let defs = document.querySelector('#goo-defs defs');
     if (!defs) {
@@ -82,9 +82,8 @@
     window.addEventListener('rise:ready', () => { pageReady = true; }, { once: true });
   }
 
-  // Spatially varying gooey shader:
-  // Single pass, zero mask seam. Blur radius sigma(uv) and goo threshold vary continuously
-  // from 0 (razor sharp) outside the cursor to ~Services-level organic gooey right under the pointer.
+  // Two-pass separable 21-tap Gaussian blur (= 441-tap 21x21 equivalent) with spatially varying sigma:
+  // Eliminates all sampling artifacts & aliasing while keeping razor-sharp edges outside the cursor.
   const VERT_SRC = `
     attribute vec2 a_pos;
     varying vec2 v_uv;
@@ -94,75 +93,77 @@
     }
   `;
 
-  const FRAG_SRC = `
+  const COMMON_FIELD = `
     precision highp float;
     varying vec2 v_uv;
     uniform sampler2D u_tex;
     uniform vec2 u_res;
-    uniform vec2 u_mouse;      // normalized UV (0..1, 0..1)
-    uniform vec2 u_trail;      // trailing UV for soft liquid wake
-    uniform float u_hover;     // 0..1 overall hover intensity
-    uniform float u_reveal;    // 0..1 initial load gooey reveal (1 = melted, 0 = crisp)
-    uniform float u_opacity;   // 0..1 fade in
-    uniform vec3 u_ink;
+    uniform vec2 u_mouse;
+    uniform vec2 u_trail;
+    uniform float u_hover;
 
-    // Smooth radial influence around cursor + subtle trailing wake
     float localField(vec2 uv) {
       vec2 aspect = vec2(u_res.x / u_res.y, 1.0);
       float d1 = length((uv - u_mouse) * aspect);
       float d2 = length((uv - u_trail) * aspect);
-      float r1 = 0.37;
-      float r2 = 0.31;
-      float f1 = smoothstep(r1, 0.0, d1);
-      float f2 = smoothstep(r2, 0.0, d2) * 0.62;
+      float f1 = smoothstep(0.37, 0.0, d1);
+      float f2 = smoothstep(0.31, 0.0, d2) * 0.62;
       float f = clamp(max(f1, f2), 0.0, 1.0);
       return f * f * (3.0 - 2.0 * f) * u_hover;
     }
+  `;
 
+  // Pass 1: horizontal 21-tap Gaussian blur into FBO (stores blurred alpha in RGBA)
+  const FRAG_H = COMMON_FIELD + `
     void main() {
-      // Map screen UV (with generous padding so goo never clips) to logo texture UV
-      // Texture has 20% padding on all sides around the logo
       vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
-
       float loc = localField(uv);
-      float amt = max(u_reveal, loc);
+      if (loc < 0.001) {
+        float a = texture2D(u_tex, uv).a;
+        gl_FragColor = vec4(a, a, a, a);
+        return;
+      }
+      float sigma = loc * 0.0235;
+      float stepX = sigma * (u_res.y / u_res.x) * 0.145;
+      float sum = 0.0;
+      float wSum = 0.0;
+      for (int i = -10; i <= 10; i++) {
+        float fi = float(i);
+        float w = exp(-(fi * fi) * 0.045);
+        sum += texture2D(u_tex, uv + vec2(fi * stepX, 0.0)).a * w;
+        wSum += w;
+      }
+      float a = sum / wSum;
+      gl_FragColor = vec4(a, a, a, a);
+    }
+  `;
 
-      if (amt < 0.002) {
-        float a = texture2D(u_tex, uv).a * u_opacity;
+  // Pass 2: vertical 21-tap Gaussian blur + gooey alpha threshold to screen
+  const FRAG_V = COMMON_FIELD + `
+    uniform vec3 u_ink;
+    void main() {
+      // Note: FBO texture is already upright (v_uv.y = 0 at bottom), while localField expects top-down uv
+      vec2 screenUV = vec2(v_uv.x, 1.0 - v_uv.y);
+      float loc = localField(screenUV);
+      if (loc < 0.001) {
+        float a = texture2D(u_tex, v_uv).a;
         gl_FragColor = vec4(u_ink * a, a);
         return;
       }
-
-      // Spatially varying Gaussian blur radius in UV units:
-      // Reveal goes wide (0.055), localized cursor hover slightly richer (~+5% over Services)
-      float sigma = max(u_reveal * 0.055, loc * 0.0235);
-      vec2 stepUV = vec2(sigma * (u_res.y / u_res.x), sigma) * 0.42;
-
-      // Smooth 7x7 isotropic Gaussian kernel (49 taps) for silky ink edges with zero banding
+      float sigma = loc * 0.0235;
+      float stepY = sigma * 0.145;
       float sum = 0.0;
       float wSum = 0.0;
-      for (int ix = -3; ix <= 3; ix++) {
-        for (int iy = -3; iy <= 3; iy++) {
-          vec2 off = vec2(float(ix), float(iy));
-          float w = exp(-dot(off, off) * 0.24);
-          sum += texture2D(u_tex, uv + off * stepUV).a * w;
-          wSum += w;
-        }
+      for (int i = -10; i <= 10; i++) {
+        float fi = float(i);
+        float w = exp(-(fi * fi) * 0.045);
+        sum += texture2D(u_tex, v_uv + vec2(0.0, fi * stepY)).a * w;
+        wSum += w;
       }
-
       float blurred = sum / wSum;
-
-      // Exact same feColorMatrix alpha-threshold gooey curve as text-motion.js:
-      // reveal: amp 1->20, off 0->-8; cursor hover: slightly stronger organic melt
-      float revAmp = 1.0 + 19.0 * u_reveal;
-      float revOff = -8.0 * u_reveal;
-      float locAmp = 1.0 + 9.6 * loc;
-      float locOff = -3.85 * loc;
-
-      float amp = max(revAmp, locAmp);
-      float off = min(revOff, locOff);
-
-      float gooA = clamp(blurred * amp + off, 0.0, 1.0) * u_opacity;
+      float amp = 1.0 + 9.6 * loc;
+      float off = -3.85 * loc;
+      float gooA = clamp(blurred * amp + off, 0.0, 1.0);
       gl_FragColor = vec4(u_ink * gooA, gooA);
     }
   `;
@@ -175,8 +176,16 @@
     return sh;
   }
 
+  function link(gl, vs, fs) {
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+    return prog;
+  }
+
   function initWebGL(el, svgMarkup) {
-    // Render crisp high-DPI texture with 20% padding around logo so goo never clips
     const PAD_RATIO = 0.22;
     const TEX_W = 1024;
     const TEX_H = Math.round(TEX_W * (VH / VW));
@@ -184,7 +193,6 @@
     const canvas = document.createElement('canvas');
     canvas.className = 'ency-logo-canvas';
     canvas.setAttribute('aria-hidden', 'true');
-    // Extend canvas slightly beyond logo box so local gooey spill never clips at edges
     const pct = (PAD_RATIO * 100).toFixed(1);
     canvas.style.cssText =
       `position:absolute;left:-${pct}%;top:-${pct}%;width:${(100 + PAD_RATIO * 200).toFixed(1)}%;` +
@@ -194,37 +202,39 @@
     if (!gl) return false;
 
     const vs = compile(gl, gl.VERTEX_SHADER, VERT_SRC);
-    const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
-    if (!vs || !fs) return false;
+    const fsH = compile(gl, gl.FRAGMENT_SHADER, FRAG_H);
+    const fsV = compile(gl, gl.FRAGMENT_SHADER, FRAG_V);
+    if (!vs || !fsH || !fsV) return false;
 
-    const prog = gl.createProgram();
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
-    gl.useProgram(prog);
+    const progH = link(gl, vs, fsH);
+    const progV = link(gl, vs, fsV);
+    if (!progH || !progV) return false;
 
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const aPos = gl.getAttribLocation(prog, 'a_pos');
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
-    const uRes = gl.getUniformLocation(prog, 'u_res');
-    const uMouse = gl.getUniformLocation(prog, 'u_mouse');
-    const uTrail = gl.getUniformLocation(prog, 'u_trail');
-    const uHover = gl.getUniformLocation(prog, 'u_hover');
-    const uReveal = gl.getUniformLocation(prog, 'u_reveal');
-    const uOpacity = gl.getUniformLocation(prog, 'u_opacity');
-    const uInk = gl.getUniformLocation(prog, 'u_ink');
+    const locH = {
+      aPos: gl.getAttribLocation(progH, 'a_pos'),
+      uRes: gl.getUniformLocation(progH, 'u_res'),
+      uMouse: gl.getUniformLocation(progH, 'u_mouse'),
+      uTrail: gl.getUniformLocation(progH, 'u_trail'),
+      uHover: gl.getUniformLocation(progH, 'u_hover'),
+    };
+    const locV = {
+      aPos: gl.getAttribLocation(progV, 'a_pos'),
+      uRes: gl.getUniformLocation(progV, 'u_res'),
+      uMouse: gl.getUniformLocation(progV, 'u_mouse'),
+      uTrail: gl.getUniformLocation(progV, 'u_trail'),
+      uHover: gl.getUniformLocation(progV, 'u_hover'),
+      uInk: gl.getUniformLocation(progV, 'u_ink'),
+    };
 
-    // Parse current --ink color (#1f1a24)
     const inkColor = getComputedStyle(el).color || 'rgb(31, 26, 36)';
     const rgb = (inkColor.match(/\d+/g) || [31, 26, 36]).map(n => parseInt(n, 10) / 255);
-    gl.uniform3f(uInk, rgb[0], rgb[1], rgb[2]);
+    gl.useProgram(progV);
+    gl.uniform3f(locV.uInk, rgb[0], rgb[1], rgb[2]);
 
-    // Rasterize SVG into padded offscreen canvas for WebGL texture
     const img = new Image();
     const paddedSvg = svgMarkup.replace('fill="currentColor"', 'fill="#000000"');
     const blob = new Blob([paddedSvg], { type: 'image/svg+xml;charset=utf-8' });
@@ -244,13 +254,22 @@
       const padY = TEX_H * (PAD_RATIO / (1 + 2 * PAD_RATIO));
       ctx.drawImage(img, padX, padY, TEX_W - padX * 2, TEX_H - padY * 2);
 
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
+      const srcTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, srcTex);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, off);
+
+      // Intermediate FBO for horizontal blur pass
+      const fbo = gl.createFramebuffer();
+      const fboTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, fboTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -260,9 +279,12 @@
         if (canvas.width !== w || canvas.height !== h) {
           canvas.width = w;
           canvas.height = h;
+          gl.bindTexture(gl.TEXTURE_2D, fboTex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         }
-        gl.viewport(0, 0, canvas.width, canvas.height);
-        gl.uniform2f(uRes, canvas.width, canvas.height);
       }
       resize();
       window.addEventListener('resize', () => { resize(); renderFrame(); }, { passive: true });
@@ -270,8 +292,6 @@
       const revealFid = `ency-hero-rev-${Math.random().toString(36).slice(2, 7)}`;
       const revFilter = reduced.matches ? null : createRevealFilter(revealFid);
 
-      let revealAmt = 0;
-      let opacityAmt = 1;
       let revealStart = 0;
       let revealing = false;
       let revealed = reduced.matches;
@@ -284,13 +304,36 @@
       let lastNow = 0;
 
       function renderFrame() {
+        const w = canvas.width, h = canvas.height;
+        gl.viewport(0, 0, w, h);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+
+        // Pass 1: Horizontal blur -> fboTex
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.useProgram(progH);
+        gl.enableVertexAttribArray(locH.aPos);
+        gl.vertexAttribPointer(locH.aPos, 2, gl.FLOAT, false, 0, 0);
+        gl.bindTexture(gl.TEXTURE_2D, srcTex);
+        gl.uniform2f(locH.uRes, w, h);
+        gl.uniform2f(locH.uMouse, smx, smy);
+        gl.uniform2f(locH.uTrail, tmx, tmy);
+        gl.uniform1f(locH.uHover, hoverAmt);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.uniform2f(uMouse, smx, smy);
-        gl.uniform2f(uTrail, tmx, tmy);
-        gl.uniform1f(uHover, hoverAmt);
-        gl.uniform1f(uReveal, 0.0);
-        gl.uniform1f(uOpacity, 1.0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        // Pass 2: Vertical blur + gooey threshold -> screen
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.useProgram(progV);
+        gl.enableVertexAttribArray(locV.aPos);
+        gl.vertexAttribPointer(locV.aPos, 2, gl.FLOAT, false, 0, 0);
+        gl.bindTexture(gl.TEXTURE_2D, fboTex);
+        gl.uniform2f(locV.uRes, w, h);
+        gl.uniform2f(locV.uMouse, smx, smy);
+        gl.uniform2f(locV.uTrail, tmx, tmy);
+        gl.uniform1f(locV.uHover, hoverAmt);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
 
@@ -318,7 +361,6 @@
           }
         }
 
-        // Frame-rate independent, silky viscous follow + liquid trailing wake
         const baseRate = targetHover > hoverAmt ? 0.085 : 0.055;
         const hLerp = 1 - Math.pow(1 - baseRate, dt);
         const mLerp = 1 - Math.pow(1 - 0.12, dt);
