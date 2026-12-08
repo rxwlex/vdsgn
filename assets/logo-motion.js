@@ -4,7 +4,7 @@
   const svgUrl = (isEn ? '../' : '') + 'assets/ency-logo.svg?v=1';
   const ns = 'http://www.w3.org/2000/svg';
 
-  // Smooth scroll to top when clicking (c) ency on the home page
+  // Smooth scroll to top when clicking © ency on the home page
   document.querySelectorAll('.studio-label').forEach(link => {
     if (link.tagName !== 'A') return;
     link.addEventListener('click', ev => {
@@ -40,7 +40,7 @@
   const matrixStr = (amp, off) =>
     `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${amp.toFixed(3)} ${off.toFixed(3)}`;
 
-  function createCssGooFilter(id) {
+  function createCssGooFilter(id, initStd, initAmp, initOff) {
     let defs = document.querySelector('#goo-defs defs');
     if (!defs) {
       const svg = document.createElementNS(ns, 'svg');
@@ -61,13 +61,13 @@
 
     const blur = document.createElementNS(ns, 'feGaussianBlur');
     blur.setAttribute('in', 'SourceGraphic');
-    blur.setAttribute('stdDeviation', '0');
+    blur.setAttribute('stdDeviation', String(initStd));
     blur.setAttribute('result', 'blur');
 
     const matrix = document.createElementNS(ns, 'feColorMatrix');
     matrix.setAttribute('in', 'blur');
     matrix.setAttribute('type', 'matrix');
-    matrix.setAttribute('values', matrixStr(1, 0));
+    matrix.setAttribute('values', matrixStr(initAmp, initOff));
     matrix.setAttribute('result', 'goo');
 
     filter.append(blur, matrix);
@@ -86,24 +86,36 @@
       const m = text.match(/d="([^"]+)"/);
       if (!m) return;
       const d = m[1];
+      const svgMarkup =
+        `<svg class="ency-logo-svg" viewBox="381 54 880 840" aria-hidden="true">` +
+          `<path fill="currentColor" fill-rule="evenodd" d="${d}"/>` +
+        `</svg>`;
 
       containers.forEach((el, idx) => {
         el.innerHTML =
-          `<svg class="ency-logo-svg" viewBox="381 54 880 840" aria-hidden="true">` +
-            `<path fill="currentColor" fill-rule="evenodd" d="${d}"/>` +
-          `</svg>`;
+          `<span class="hero-logo-layer hero-logo-layer--sharp">${svgMarkup}</span>` +
+          `<span class="hero-logo-layer hero-logo-layer--melt" aria-hidden="true">${svgMarkup}</span>`;
         el.classList.add('is-ready');
 
         if (reduced.matches) return;
 
-        const fid = `ency-hero-goo-${idx}`;
-        const { blur, matrix } = createCssGooFilter(fid);
+        const sharpLayer = el.querySelector('.hero-logo-layer--sharp');
+        const meltLayer = el.querySelector('.hero-logo-layer--melt');
+
+        const revealId = `ency-hero-goo-${idx}`;
+        const meltId = `ency-hero-melt-${idx}`;
+        const { blur, matrix } = createCssGooFilter(revealId, 0, 1, 0);
+        // Localized cursor-melt filter: organic liquid soften (~35% gooey)
+        createCssGooFilter(meltId, 7.5, 11, -3.8);
+        meltLayer.style.filter = `url(#${meltId})`;
+
+        let revealed = false;
 
         function playReveal() {
           const DUR = 1300;
           const t0 = performance.now();
           const START_STD = 36;
-          el.style.filter = `url(#${fid})`;
+          el.style.filter = `url(#${revealId})`;
           el.style.opacity = '0';
 
           function frame(now) {
@@ -121,6 +133,7 @@
               matrix.setAttribute('values', matrixStr(1, 0));
               el.style.filter = '';
               el.style.opacity = '';
+              revealed = true;
             }
           }
           requestAnimationFrame(frame);
@@ -131,6 +144,62 @@
         } else {
           el.style.opacity = '0';
           window.addEventListener('rise:ready', playReveal, { once: true });
+        }
+
+        // Localized cursor liquid melt: follows pointer with viscous inertia
+        if (matchMedia('(hover: hover)').matches) {
+          let tx = 50, ty = 50, cx = 50, cy = 50;
+          let targetR = 0, curR = 0;
+          let hoverRaf = null;
+
+          function updateMasks() {
+            cx += (tx - cx) * 0.18;
+            cy += (ty - cy) * 0.18;
+            curR += (targetR - curR) * 0.14;
+
+            if (curR < 0.4 && targetR === 0) {
+              curR = 0;
+              meltLayer.style.opacity = '0';
+              meltLayer.style.maskImage = '';
+              meltLayer.style.webkitMaskImage = '';
+              sharpLayer.style.maskImage = '';
+              sharpLayer.style.webkitMaskImage = '';
+              hoverRaf = null;
+              return;
+            }
+
+            const rPx = curR.toFixed(1) + 'px';
+            const pos = `${cx.toFixed(1)}% ${cy.toFixed(1)}%`;
+            const meltMask = `radial-gradient(circle ${rPx} at ${pos}, #000 0%, #000 38%, transparent 100%)`;
+            const sharpMask = `radial-gradient(circle ${rPx} at ${pos}, transparent 0%, transparent 24%, #000 92%)`;
+
+            meltLayer.style.opacity = '1';
+            meltLayer.style.maskImage = meltMask;
+            meltLayer.style.webkitMaskImage = meltMask;
+            sharpLayer.style.maskImage = sharpMask;
+            sharpLayer.style.webkitMaskImage = sharpMask;
+
+            hoverRaf = requestAnimationFrame(updateMasks);
+          }
+
+          function kick() {
+            if (!hoverRaf) hoverRaf = requestAnimationFrame(updateMasks);
+          }
+
+          el.addEventListener('pointermove', ev => {
+            if (ev.pointerType === 'touch' || !revealed) return;
+            const rect = el.getBoundingClientRect();
+            tx = ((ev.clientX - rect.left) / rect.width) * 100;
+            ty = ((ev.clientY - rect.top) / rect.height) * 100;
+            if (curR < 1) { cx = tx; cy = ty; }
+            targetR = Math.max(52, rect.width * 0.36);
+            kick();
+          });
+
+          el.addEventListener('pointerleave', () => {
+            targetR = 0;
+            kick();
+          });
         }
       });
     })
