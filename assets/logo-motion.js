@@ -41,7 +41,7 @@
   const matrixStr = (amp, off) =>
     `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${amp.toFixed(3)} ${off.toFixed(3)}`;
 
-  function createCssGooFilter(id, initStd, initAmp, initOff) {
+  function createCssGooFilter(id) {
     let defs = document.querySelector('#goo-defs defs');
     if (!defs) {
       const svg = document.createElementNS(ns, 'svg');
@@ -62,13 +62,13 @@
 
     const blur = document.createElementNS(ns, 'feGaussianBlur');
     blur.setAttribute('in', 'SourceGraphic');
-    blur.setAttribute('stdDeviation', String(initStd));
+    blur.setAttribute('stdDeviation', '0');
     blur.setAttribute('result', 'blur');
 
     const matrix = document.createElementNS(ns, 'feColorMatrix');
     matrix.setAttribute('in', 'blur');
     matrix.setAttribute('type', 'matrix');
-    matrix.setAttribute('values', matrixStr(initAmp, initOff));
+    matrix.setAttribute('values', matrixStr(1, 0));
     matrix.setAttribute('result', 'goo');
 
     filter.append(blur, matrix);
@@ -87,36 +87,25 @@
       const m = text.match(/d="([^"]+)"/);
       if (!m) return;
       const d = m[1];
-      const svgMarkup =
-        `<svg class="ency-logo-svg" viewBox="${VX} ${VY} ${VW} ${VH}" aria-hidden="true">` +
-          `<path fill="currentColor" fill-rule="evenodd" d="${d}"/>` +
-        `</svg>`;
 
       containers.forEach((el, idx) => {
         el.innerHTML =
-          `<span class="hero-logo-layer hero-logo-layer--sharp">${svgMarkup}</span>` +
-          `<span class="hero-logo-layer hero-logo-layer--melt" aria-hidden="true">${svgMarkup}</span>`;
+          `<svg class="ency-logo-svg" viewBox="${VX} ${VY} ${VW} ${VH}" aria-hidden="true">` +
+            `<path fill="currentColor" fill-rule="evenodd" d="${d}"/>` +
+          `</svg>`;
         el.classList.add('is-ready');
 
         if (reduced.matches) return;
 
-        const sharpLayer = el.querySelector('.hero-logo-layer--sharp');
-        const meltLayer = el.querySelector('.hero-logo-layer--melt');
-
-        const revealId = `ency-hero-goo-${idx}`;
-        const hoverId = `ency-hero-svc-${idx}`;
-        const { blur, matrix } = createCssGooFilter(revealId, 0, 1, 0);
-        // Exact same subtle ~30% organic gooey effect as Services (.expertise-item)
-        const hoverGoo = createCssGooFilter(hoverId, 0, 1, 0);
-        meltLayer.style.filter = `url(#${hoverId})`;
-
+        const gooId = `ency-hero-goo-${idx}`;
+        const { blur, matrix } = createCssGooFilter(gooId);
         let revealed = false;
 
         function playReveal() {
           const DUR = 1300;
           const t0 = performance.now();
           const START_STD = 36;
-          el.style.filter = `url(#${revealId})`;
+          el.style.filter = `url(#${gooId})`;
           el.style.opacity = '0';
 
           function frame(now) {
@@ -147,55 +136,39 @@
           window.addEventListener('rise:ready', playReveal, { once: true });
         }
 
-        // Subtle localized Services-style (~30% gooey) hover right around the cursor
+        // Proximity-driven Services-style (~30% gooey) hover on the whole logo — zero mask, zero seam
         if (matchMedia('(hover: hover)').matches) {
-          let tx = 50, ty = 50, cx = 50, cy = 50;
-          let targetAmt = 0, amt = 0;
-          let radiusPx = 96;
+          let target = 0;
+          let cur = 0;
+          let filterOn = false;
           let raf = null;
 
-          // Match Services hover parameters: std ~5.0, amp 7.5, off -2.5
-          const MAX_STD = 5.2;
+          const MAX_STD = 4.8;
           const MAX_AMP = 7.5;
           const MAX_OFF = -2.5;
 
           function tick() {
-            cx += (tx - cx) * 0.14;
-            cy += (ty - cy) * 0.14;
-            amt += (targetAmt - amt) * 0.10;
+            const rate = target > cur ? 0.11 : 0.085;
+            cur += (target - cur) * rate;
 
-            if (amt < 0.008 && targetAmt === 0) {
-              amt = 0;
-              hoverGoo.blur.setAttribute('stdDeviation', '0');
-              hoverGoo.matrix.setAttribute('values', matrixStr(1, 0));
-              meltLayer.style.opacity = '0';
-              meltLayer.style.maskImage = '';
-              meltLayer.style.webkitMaskImage = '';
-              sharpLayer.style.maskImage = '';
-              sharpLayer.style.webkitMaskImage = '';
+            if (cur < 0.006 && target === 0) {
+              cur = 0;
+              if (filterOn) {
+                blur.setAttribute('stdDeviation', '0');
+                matrix.setAttribute('values', matrixStr(1, 0));
+                el.style.filter = '';
+                filterOn = false;
+              }
               raf = null;
               return;
             }
 
-            const std = MAX_STD * amt;
-            const amp = 1 + (MAX_AMP - 1) * amt;
-            const off = MAX_OFF * amt;
-            hoverGoo.blur.setAttribute('stdDeviation', std.toFixed(2));
-            hoverGoo.matrix.setAttribute('values', matrixStr(amp, off));
-
-            const r = (radiusPx * (0.7 + 0.3 * amt)).toFixed(1) + 'px';
-            const pos = `${cx.toFixed(1)}% ${cy.toFixed(1)}%`;
-
-            // Seamless ultra-soft radial crossfade: no hard seam, subtle localized melt
-            const meltMask = `radial-gradient(circle ${r} at ${pos}, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 35%, rgba(0,0,0,0) 100%)`;
-            const sharpMask = `radial-gradient(circle ${r} at ${pos}, rgba(0,0,0,${(1 - amt).toFixed(3)}) 0%, rgba(0,0,0,${(1 - 0.85 * amt).toFixed(3)}) 35%, rgba(0,0,0,1) 100%)`;
-
-            meltLayer.style.opacity = amt.toFixed(3);
-            meltLayer.style.maskImage = meltMask;
-            meltLayer.style.webkitMaskImage = meltMask;
-            sharpLayer.style.maskImage = sharpMask;
-            sharpLayer.style.webkitMaskImage = sharpMask;
-
+            if (!filterOn) {
+              el.style.filter = `url(#${gooId})`;
+              filterOn = true;
+            }
+            blur.setAttribute('stdDeviation', (MAX_STD * cur).toFixed(2));
+            matrix.setAttribute('values', matrixStr(1 + (MAX_AMP - 1) * cur, MAX_OFF * cur));
             raf = requestAnimationFrame(tick);
           }
 
@@ -203,32 +176,29 @@
             if (!raf) raf = requestAnimationFrame(tick);
           }
 
-          const MARGIN = 24;
           window.addEventListener('pointermove', ev => {
             if (ev.pointerType === 'touch' || !revealed) return;
             const rect = el.getBoundingClientRect();
-            const inside =
-              ev.clientX >= rect.left - MARGIN &&
-              ev.clientX <= rect.right + MARGIN &&
-              ev.clientY >= rect.top - MARGIN &&
-              ev.clientY <= rect.bottom + MARGIN;
+            const cx = rect.left + rect.width * 0.5;
+            const cy = rect.top + rect.height * 0.5;
+            const dist = Math.hypot(ev.clientX - cx, ev.clientY - cy);
+            const outerR = rect.width * 0.95;
+            const innerR = rect.width * 0.25;
 
-            if (inside) {
-              tx = ((ev.clientX - rect.left) / rect.width) * 100;
-              ty = ((ev.clientY - rect.top) / rect.height) * 100;
-              radiusPx = Math.max(76, rect.width * 0.48);
-              if (amt < 0.02) { cx = tx; cy = ty; }
-              targetAmt = 1;
+            if (dist < outerR) {
+              const u = Math.min(1, Math.max(0, (outerR - dist) / (outerR - innerR)));
+              // Smooth S-curve proximity ramp
+              target = u * u * (3 - 2 * u);
               kick();
-            } else if (targetAmt !== 0) {
-              targetAmt = 0;
+            } else if (target !== 0) {
+              target = 0;
               kick();
             }
           }, { passive: true });
 
           window.addEventListener('pointerleave', () => {
-            if (targetAmt !== 0) {
-              targetAmt = 0;
+            if (target !== 0) {
+              target = 0;
               kick();
             }
           });
