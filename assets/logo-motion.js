@@ -37,6 +37,45 @@
     };
   }
   const easeOut = cubicBezier(0.25, 1, 0.5, 1);
+  const ns = 'http://www.w3.org/2000/svg';
+  const matrixStr = (amp, off) =>
+    `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${amp.toFixed(3)} ${off.toFixed(3)}`;
+
+  // Hardware separable SVG gooey filter used ONLY for the wide initial load reveal (zero banding)
+  function createRevealFilter(id) {
+    let defs = document.querySelector('#goo-defs defs');
+    if (!defs) {
+      const svg = document.createElementNS(ns, 'svg');
+      svg.id = 'goo-defs';
+      svg.setAttribute('aria-hidden', 'true');
+      svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;';
+      defs = document.createElementNS(ns, 'defs');
+      svg.appendChild(defs);
+      document.body.prepend(svg);
+    }
+    const filter = document.createElementNS(ns, 'filter');
+    filter.id = id;
+    filter.setAttribute('x', '-60%');
+    filter.setAttribute('y', '-60%');
+    filter.setAttribute('width', '220%');
+    filter.setAttribute('height', '220%');
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+
+    const blur = document.createElementNS(ns, 'feGaussianBlur');
+    blur.setAttribute('in', 'SourceGraphic');
+    blur.setAttribute('stdDeviation', '0');
+    blur.setAttribute('result', 'blur');
+
+    const matrix = document.createElementNS(ns, 'feColorMatrix');
+    matrix.setAttribute('in', 'blur');
+    matrix.setAttribute('type', 'matrix');
+    matrix.setAttribute('values', matrixStr(1, 0));
+    matrix.setAttribute('result', 'goo');
+
+    filter.append(blur, matrix);
+    defs.appendChild(filter);
+    return { blur, matrix };
+  }
 
   let pageReady = !document.documentElement.classList.contains('is-loading');
   if (!pageReady) {
@@ -228,8 +267,11 @@
       resize();
       window.addEventListener('resize', () => { resize(); renderFrame(); }, { passive: true });
 
-      let revealAmt = reduced.matches ? 0 : 1;
-      let opacityAmt = reduced.matches ? 1 : 0;
+      const revealFid = `ency-hero-rev-${Math.random().toString(36).slice(2, 7)}`;
+      const revFilter = reduced.matches ? null : createRevealFilter(revealFid);
+
+      let revealAmt = 0;
+      let opacityAmt = 1;
       let revealStart = 0;
       let revealing = false;
       let revealed = reduced.matches;
@@ -247,8 +289,8 @@
         gl.uniform2f(uMouse, smx, smy);
         gl.uniform2f(uTrail, tmx, tmy);
         gl.uniform1f(uHover, hoverAmt);
-        gl.uniform1f(uReveal, revealAmt);
-        gl.uniform1f(uOpacity, opacityAmt);
+        gl.uniform1f(uReveal, 0.0);
+        gl.uniform1f(uOpacity, 1.0);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
 
@@ -257,18 +299,22 @@
         lastNow = now;
         let keepRunning = false;
 
-        if (revealing) {
+        if (revealing && revFilter) {
           const p = Math.min((now - revealStart) / 1300, 1);
           const e = easeOut(p);
-          revealAmt = 1 - e;
-          opacityAmt = easeOut(Math.min(1, p * 1.65));
+          const op = easeOut(Math.min(1, p * 1.65));
+          revFilter.blur.setAttribute('stdDeviation', (36 * (1 - e)).toFixed(2));
+          revFilter.matrix.setAttribute('values', matrixStr(20 + (1 - 20) * e, -8 * (1 - e)));
+          canvas.style.opacity = op.toFixed(3);
           if (p < 1) {
             keepRunning = true;
           } else {
             revealing = false;
             revealed = true;
-            revealAmt = 0;
-            opacityAmt = 1;
+            revFilter.blur.setAttribute('stdDeviation', '0');
+            revFilter.matrix.setAttribute('values', matrixStr(1, 0));
+            canvas.style.filter = '';
+            canvas.style.opacity = '';
           }
         }
 
@@ -310,8 +356,14 @@
       }
 
       function startReveal() {
+        if (!revFilter) return;
         revealing = true;
         revealStart = performance.now();
+        revFilter.blur.setAttribute('stdDeviation', '36');
+        revFilter.matrix.setAttribute('values', matrixStr(20, -8));
+        canvas.style.filter = `url(#${revealFid})`;
+        canvas.style.opacity = '0';
+        renderFrame();
         kick();
       }
 
@@ -320,6 +372,7 @@
       } else if (pageReady) {
         startReveal();
       } else {
+        canvas.style.opacity = '0';
         renderFrame();
         window.addEventListener('rise:ready', startReveal, { once: true });
       }
