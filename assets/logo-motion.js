@@ -40,10 +40,10 @@
     }
     const filter = document.createElementNS(ns, 'filter');
     filter.id = id;
-    filter.setAttribute('x', '-45%');
-    filter.setAttribute('y', '-45%');
-    filter.setAttribute('width', '190%');
-    filter.setAttribute('height', '190%');
+    filter.setAttribute('x', '-100%');
+    filter.setAttribute('y', '-100%');
+    filter.setAttribute('width', '300%');
+    filter.setAttribute('height', '300%');
     filter.setAttribute('color-interpolation-filters', 'sRGB');
 
     const blur = document.createElementNS(ns, 'feGaussianBlur');
@@ -113,20 +113,24 @@
           if (raf) { cancelAnimationFrame(raf); raf = null; }
         }
 
-        // Smooth liquid reveal matching display headings (text-motion.js)
+        // Smooth liquid reveal tuned to the 88px logo's stroke thickness (~7px)
+        // so every frame is visibly morphing rather than clipped by the alpha threshold
         function playReveal() {
           stop();
-          const DUR = 1400;
+          const DUR = 1200;
           const t0 = performance.now();
+          const START_STD = isScrolled ? 4.5 : 16;
+          const START_AMP = isScrolled ? 10 : 14;
+          const START_OFF = isScrolled ? -3.2 : -5;
           trigger.style.filter = `url(#${fid})`;
           trigger.style.opacity = '0';
 
           function frame(now) {
             const p = Math.min((now - t0) / DUR, 1);
             const e = easeOut(p);
-            const op = easeInOut(Math.min(1, p * 1.4));
-            blur.setAttribute('stdDeviation', (50 * (1 - e)).toFixed(2));
-            matrix.setAttribute('values', matrixStr(20 + (1 - 20) * e, -8 * (1 - e)));
+            const op = easeOut(Math.min(1, p * 1.6));
+            blur.setAttribute('stdDeviation', (START_STD * (1 - e)).toFixed(2));
+            matrix.setAttribute('values', matrixStr(START_AMP + (1 - START_AMP) * e, START_OFF * (1 - e)));
             trigger.style.opacity = op.toFixed(3);
 
             if (p < 1) {
@@ -142,29 +146,34 @@
           raf = requestAnimationFrame(frame);
         }
 
-        // Full zero-point liquid gooey morph between SVG logo <-> © ency on scroll:
-        // melts completely to opacity 0 (std 0->42), swaps invisibly at 0, then crystallizes out (std 42->0)
+        // Full zero-point liquid morph with stroke-matched blur for both states:
+        // SVG logo (~7px strokes): std 14, amp 14, off -5
+        // © ency (12px text, ~1.8px strokes): std 4.5, amp 10, off -3.2
         function morphScrollState(nextScrolled) {
           if (!header || nextScrolled === isScrolled) return;
+          const leavingWordmark = isScrolled;
           isScrolled = nextScrolled;
           stop();
 
-          const OUT_MS = 340;
-          const IN_MS = 680;
-          const PEAK_STD = 42;
-          const PEAK_AMP = 20;
-          const PEAK_OFF = -8;
+          const OUT_MS = 320;
+          const IN_MS = 520;
+          const outStd = leavingWordmark ? 4.5 : 14;
+          const outAmp = leavingWordmark ? 10 : 14;
+          const outOff = leavingWordmark ? -3.2 : -5;
+          const inStd = isScrolled ? 4.5 : 14;
+          const inAmp = isScrolled ? 10 : 14;
+          const inOff = isScrolled ? -3.2 : -5;
+
           let swapped = false;
           const t0 = performance.now();
-
           trigger.style.filter = `url(#${fid})`;
 
           function step(now) {
             const elapsed = now - t0;
             if (elapsed < OUT_MS) {
               const e = easeInOut(elapsed / OUT_MS);
-              blur.setAttribute('stdDeviation', (PEAK_STD * e).toFixed(2));
-              matrix.setAttribute('values', matrixStr(1 + (PEAK_AMP - 1) * e, PEAK_OFF * e));
+              blur.setAttribute('stdDeviation', (outStd * e).toFixed(2));
+              matrix.setAttribute('values', matrixStr(1 + (outAmp - 1) * e, outOff * e));
               trigger.style.opacity = (1 - e).toFixed(3);
               raf = requestAnimationFrame(step);
             } else {
@@ -175,9 +184,9 @@
               }
               const p = Math.min((elapsed - OUT_MS) / IN_MS, 1);
               const e = easeOut(p);
-              const op = easeInOut(Math.min(1, p * 1.45));
-              blur.setAttribute('stdDeviation', (PEAK_STD * (1 - e)).toFixed(2));
-              matrix.setAttribute('values', matrixStr(PEAK_AMP + (1 - PEAK_AMP) * e, PEAK_OFF * (1 - e)));
+              const op = easeOut(Math.min(1, p * 1.35));
+              blur.setAttribute('stdDeviation', (inStd * (1 - e)).toFixed(2));
+              matrix.setAttribute('values', matrixStr(inAmp + (1 - inAmp) * e, inOff * (1 - e)));
               trigger.style.opacity = op.toFixed(3);
               if (p < 1) {
                 raf = requestAnimationFrame(step);
