@@ -23,11 +23,10 @@
     };
   }
   const easeOut = cubicBezier(0.25, 1, 0.5, 1);
+  const easeInOut = cubicBezier(0.76, 0, 0.24, 1);
   const matrixStr = (amp, off) =>
     `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${amp.toFixed(3)} ${off.toFixed(3)}`;
 
-  // Put SVG filter in document.body so CSS filter: url(#...) runs in real CSS pixels,
-  // 100% identical to text-motion.js headings & services!
   function createCssGooFilter(id) {
     let defs = document.querySelector('#goo-defs defs');
     if (!defs) {
@@ -82,121 +81,78 @@
           `</svg>`;
         el.classList.add('is-ready');
 
-        const label = el.closest('.studio-label');
-        if (label && !label.querySelector('.studio-wordmark')) {
+        const trigger = el.closest('.studio-label') || el;
+        const header = el.closest('.site-header');
+
+        if (trigger && !trigger.querySelector('.studio-wordmark')) {
           const wm = document.createElement('span');
           wm.className = 'studio-wordmark';
           wm.textContent = '© ency';
-          label.appendChild(wm);
+          trigger.appendChild(wm);
         }
 
-        if (reduced.matches) return;
+        let isScrolled = window.scrollY >= 80;
+        if (header) header.classList.toggle('is-scrolled', isScrolled);
+
+        if (reduced.matches) {
+          window.addEventListener('scroll', () => {
+            const want = window.scrollY >= 80;
+            if (want !== isScrolled) {
+              isScrolled = want;
+              if (header) header.classList.toggle('is-scrolled', isScrolled);
+            }
+          }, { passive: true });
+          return;
+        }
 
         const fid = `ency-logo-goo-${idx}`;
         const { blur, matrix } = createCssGooFilter(fid);
-        const state = { std: 0, amp: 1, off: 0, raf: null };
+        let raf = null;
 
         function stop() {
-          if (state.raf) { cancelAnimationFrame(state.raf); state.raf = null; }
+          if (raf) { cancelAnimationFrame(raf); raf = null; }
         }
 
-        // Exact same liquid reveal as display headings (text-motion.js):
-        // real CSS-pixel blur (std 50 -> 0), feColorMatrix (20 / -8 -> 1 / 0), 1200ms
+        // Smooth liquid reveal matching display headings (text-motion.js)
         function playReveal() {
           stop();
-          const DUR = 1200;
+          const DUR = 1400;
           const t0 = performance.now();
-          state.std = 50; state.amp = 20; state.off = -8;
-          el.style.filter = `url(#${fid})`;
-          el.style.opacity = '0';
+          trigger.style.filter = `url(#${fid})`;
+          trigger.style.opacity = '0';
 
           function frame(now) {
             const p = Math.min((now - t0) / DUR, 1);
             const e = easeOut(p);
-            state.std = 50 * (1 - e);
-            state.amp = 20 + (1 - 20) * e;
-            state.off = -8 * (1 - e);
-            blur.setAttribute('stdDeviation', state.std.toFixed(2));
-            matrix.setAttribute('values', matrixStr(state.amp, state.off));
-            el.style.opacity = Math.min(1, easeOut(Math.min(1, p * 1.8))).toFixed(3);
+            const op = easeInOut(Math.min(1, p * 1.4));
+            blur.setAttribute('stdDeviation', (50 * (1 - e)).toFixed(2));
+            matrix.setAttribute('values', matrixStr(20 + (1 - 20) * e, -8 * (1 - e)));
+            trigger.style.opacity = op.toFixed(3);
 
             if (p < 1) {
-              state.raf = requestAnimationFrame(frame);
+              raf = requestAnimationFrame(frame);
             } else {
-              state.raf = null;
-              state.std = 0; state.amp = 1; state.off = 0;
+              raf = null;
               blur.setAttribute('stdDeviation', '0');
               matrix.setAttribute('values', matrixStr(1, 0));
-              el.style.filter = '';
-              el.style.opacity = '';
+              trigger.style.filter = '';
+              trigger.style.opacity = '';
             }
           }
-          state.raf = requestAnimationFrame(frame);
+          raf = requestAnimationFrame(frame);
         }
 
-        // Exact same ~30% organic liquid hover as Services (.expertise-item)
-        function playHover(active) {
-          stop();
-          el.style.opacity = '';
-          const targetStd = active ? 4.2 : 0;
-          const targetAmp = active ? 7 : 1;
-          const targetOff = active ? -2.4 : 0;
-          const dur = active ? 300 : 380;
-          const s0 = state.std, a0 = state.amp, o0 = state.off;
-          const t0 = performance.now();
-          el.style.filter = `url(#${fid})`;
-
-          function frame(now) {
-            const p = Math.min((now - t0) / dur, 1);
-            const e = easeOut(p);
-            state.std = s0 + (targetStd - s0) * e;
-            state.amp = a0 + (targetAmp - a0) * e;
-            state.off = o0 + (targetOff - o0) * e;
-            blur.setAttribute('stdDeviation', state.std.toFixed(2));
-            matrix.setAttribute('values', matrixStr(state.amp, state.off));
-
-            if (p < 1) {
-              state.raf = requestAnimationFrame(frame);
-            } else {
-              state.raf = null;
-              if (!active) {
-                state.std = 0; state.amp = 1; state.off = 0;
-                blur.setAttribute('stdDeviation', '0');
-                matrix.setAttribute('values', matrixStr(1, 0));
-                el.style.filter = '';
-              }
-            }
-          }
-          state.raf = requestAnimationFrame(frame);
-        }
-
-        if (pageReady) {
-          playReveal();
-        } else {
-          el.style.opacity = '0';
-          window.addEventListener('rise:ready', playReveal, { once: true });
-        }
-
-        const trigger = el.closest('.studio-label') || el;
-        const header = el.closest('.site-header');
-        let isScrolled = window.scrollY >= 80;
-        let morphRaf = null;
-
-        if (header) header.classList.toggle('is-scrolled', isScrolled);
-
-        // Liquid gooey morph between SVG logo <-> © ency (same physics as preloader steps)
+        // Smooth liquid gooey morph between SVG logo <-> © ency on scroll
         function morphScrollState(nextScrolled) {
           if (!header || nextScrolled === isScrolled) return;
           isScrolled = nextScrolled;
           stop();
-          el.style.filter = '';
-          if (morphRaf) { cancelAnimationFrame(morphRaf); morphRaf = null; }
 
-          const OUT_MS = 190;
-          const IN_MS = 280;
-          const PEAK_STD = 14;
-          const PEAK_AMP = 14;
-          const PEAK_OFF = -5;
+          const OUT_MS = 320;
+          const IN_MS = 480;
+          const PEAK_STD = 18;
+          const PEAK_AMP = 16;
+          const PEAK_OFF = -6;
           let swapped = false;
           const t0 = performance.now();
 
@@ -205,12 +161,11 @@
           function step(now) {
             const elapsed = now - t0;
             if (elapsed < OUT_MS) {
-              const p = elapsed / OUT_MS;
-              const e = p * p;
+              const e = easeInOut(elapsed / OUT_MS);
               blur.setAttribute('stdDeviation', (PEAK_STD * e).toFixed(2));
               matrix.setAttribute('values', matrixStr(1 + (PEAK_AMP - 1) * e, PEAK_OFF * e));
-              trigger.style.opacity = (1 - 0.65 * e).toFixed(3);
-              morphRaf = requestAnimationFrame(step);
+              trigger.style.opacity = (1 - 0.72 * e).toFixed(3);
+              raf = requestAnimationFrame(step);
             } else {
               if (!swapped) {
                 swapped = true;
@@ -220,11 +175,11 @@
               const e = easeOut(p);
               blur.setAttribute('stdDeviation', (PEAK_STD * (1 - e)).toFixed(2));
               matrix.setAttribute('values', matrixStr(PEAK_AMP + (1 - PEAK_AMP) * e, PEAK_OFF * (1 - e)));
-              trigger.style.opacity = (0.35 + 0.65 * e).toFixed(3);
+              trigger.style.opacity = (0.28 + 0.72 * e).toFixed(3);
               if (p < 1) {
-                morphRaf = requestAnimationFrame(step);
+                raf = requestAnimationFrame(step);
               } else {
-                morphRaf = null;
+                raf = null;
                 blur.setAttribute('stdDeviation', '0');
                 matrix.setAttribute('values', matrixStr(1, 0));
                 trigger.style.filter = '';
@@ -232,26 +187,20 @@
               }
             }
           }
-          morphRaf = requestAnimationFrame(step);
+          raf = requestAnimationFrame(step);
+        }
+
+        if (pageReady) {
+          playReveal();
+        } else {
+          trigger.style.opacity = '0';
+          window.addEventListener('rise:ready', playReveal, { once: true });
         }
 
         window.addEventListener('scroll', () => {
           const want = window.scrollY >= 80;
           if (want !== isScrolled) morphScrollState(want);
         }, { passive: true });
-
-        trigger.addEventListener('pointerenter', ev => {
-          if (ev.pointerType !== 'touch' && !isScrolled && !morphRaf) playHover(true);
-        });
-        trigger.addEventListener('pointerleave', () => {
-          if (!morphRaf) playHover(false);
-        });
-        trigger.addEventListener('focus', () => {
-          if (!isScrolled && !morphRaf) playHover(true);
-        });
-        trigger.addEventListener('blur', () => {
-          if (!morphRaf) playHover(false);
-        });
       });
     })
     .catch(() => {});
