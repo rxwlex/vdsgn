@@ -7,7 +7,6 @@
 .site-header nav{display:flex;gap:24px;color:inherit}
 .studio-label{color:inherit}
 .header-contact{position:fixed;z-index:21;top:16px;right:var(--edge);display:inline-flex;align-items:center;gap:8px;min-height:0;padding:0;background:transparent;color:var(--paper);mix-blend-mode:difference;font-size:var(--small);font-weight:600;line-height:1.2}
-.is-over-hero .site-header,.is-over-hero .header-contact,.is-over-hero .menu-toggle{mix-blend-mode:normal;color:#fff}
 .menu-toggle{display:none;position:fixed;z-index:110;top:10px;right:10px;width:40px;height:40px;border:0;padding:0;background:transparent;color:var(--paper);mix-blend-mode:difference;cursor:pointer;align-items:center;justify-content:center}
 .menu-burger{position:relative;display:block;width:22px;height:10px}
 .menu-burger span{position:absolute;left:0;width:100%;height:1.5px;background:currentColor;border-radius:1px;transition:transform .4s var(--ease-inout),top .4s var(--ease-inout)}
@@ -19,11 +18,10 @@
 .is-loading .menu-toggle{visibility:hidden}
 .is-loading.is-revealing .menu-toggle{visibility:visible;opacity:0}
 
-/* Hero (sticky cobalt blue 1st screen; white .page-sheet slides up over it like the footer curtain) */
-.hero-and-sheet{position:relative;z-index:2;background:#1b6bdb}
-.studio-intro{position:sticky;top:0;z-index:1;height:100svh;min-height:600px;background:#1b6bdb;color:#fff;overflow:hidden;isolation:isolate}
-.intro-description{position:absolute;left:var(--edge);top:calc(112 * var(--unit));font-size:clamp(12px,.85vw,15px);font-weight:500;line-height:1.35;color:#fff;z-index:2}
-.studio-intro h1{position:absolute;right:-4vw;top:12.3svh;width:max(72vw,112svh);max-width:none;user-select:none;color:#fff;z-index:1}
+/* Hero */
+.studio-intro{position:relative;padding:calc(160 * var(--unit)) 0 calc(130 * var(--unit));isolation:isolate}
+.intro-description{position:absolute;left:var(--edge);top:calc(160 * var(--unit));font-size:clamp(12px,.85vw,15px);font-weight:500;line-height:1.35;color:var(--ink)}
+.studio-intro h1{position:relative;margin-left:calc(448 * var(--unit));width:fit-content;max-width:calc(100vw - 464 * var(--unit));font-size:clamp(34px,4.4444vw,84px);font-weight:700;line-height:1.08;letter-spacing:-.028em;color:var(--ink);z-index:2}
 .hero-logo{position:relative;display:block;width:100%;aspect-ratio:880/840;cursor:default}
 .ency-logo-svg{display:block;width:100%;height:100%;overflow:visible}
 .intro-line{display:block}
@@ -80,10 +78,8 @@
 .clients-row.is-offscreen{animation-play-state:paused}
 @keyframes clients-flow{from{transform:translateX(-69px)}to{transform:translateX(calc(-50% - 69px))}}
 
-/* White foreground sheet that slides up over the blue hero and reveals the black footer underneath */
+/* White foreground sheet that slides up to reveal the black footer underneath */
 .page-sheet{position:relative;z-index:2;background:var(--paper);padding-bottom:calc(160 * var(--unit))}
-.has-blue-hero .page-sheet{padding-top:calc(96 * var(--unit))}
-.has-blue-hero .page-loader{background:#1b6bdb;color:#fff}
 
 /* Footer (revealed underneath the white page on a black background) */
 .site-footer{position:sticky;bottom:0;z-index:1;height:100svh;min-height:620px;background:#0d0c10;color:var(--paper)}
@@ -158,12 +154,11 @@ html.lenis,html.lenis body{height:auto}.lenis.lenis-smooth{scroll-behavior:auto!
   .site-header nav,.menu-toggle,.mobile-menu{display:none}
   .header-contact{display:inline-flex;top:16px;right:var(--edge)}
 
-  /* Mobile Hero */
-  .studio-intro{position:sticky;top:0;z-index:1;height:100svh;min-height:580px;padding:0;background:#1b6bdb;color:#fff;overflow:hidden}
-  .studio-intro h1{position:absolute;left:6vw;right:auto;top:44svh;width:124vw;min-width:0;max-width:none;margin:0}
+  /* Mobile Hero (Frame 2147236705) */
+  .studio-intro{height:100svh;min-height:600px;padding:72px var(--edge) max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:space-between;gap:24px}
+  .studio-intro h1{position:static;transform:none;width:auto;min-width:0;max-width:none;font-size:clamp(38px,11.2vw,54px);line-height:1.05;letter-spacing:-.03em;order:1;margin:auto 0}
   .studio-intro h1 .intro-line{white-space:normal}
-  .intro-description{position:absolute;left:var(--edge);top:88px;max-width:230px;font-size:14px;line-height:1.38;color:#fff}
-  .has-blue-hero .page-sheet{padding-top:48px}
+  .intro-description{position:static;transform:none;max-width:165px;font-size:14px;line-height:1.36;order:2}
   .intro-scroll{display:none}
 
   /* Mobile Projects */
