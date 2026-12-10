@@ -10,12 +10,22 @@
   sync(); reduced.addEventListener('change', sync);
   window.addEventListener('rise:ready', () => { ready = true; if (lenis && frame === null && !document.hidden) frame = requestAnimationFrame(tick); }, { once: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(frame); frame = null; } else if (ready && lenis && frame === null) frame = requestAnimationFrame(tick); });
+  const sheet = document.querySelector('.page-sheet');
+  if (document.documentElement.classList.contains('has-blue-hero') && sheet) {
+    const updateHeroHeader = () => {
+      document.documentElement.classList.toggle('is-over-hero', sheet.getBoundingClientRect().top > 24);
+    };
+    updateHeroHeader();
+    window.addEventListener('scroll', updateHeroHeader, { passive: true });
+    window.addEventListener('resize', updateHeroHeader, { passive: true });
+  }
   document.addEventListener('click', event => {
     const link = event.target.closest('a[href^="#"]');
     if (!lenis || !link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const target = document.getElementById(link.hash.slice(1)); if (!target) return;
     event.preventDefault(); history.replaceState(null, '', link.hash);
     if (target.id === 'contact') lenis.scrollTo(document.documentElement.scrollHeight);
+    else if (target.id === 'selected-work' && sheet && document.documentElement.classList.contains('has-blue-hero')) lenis.scrollTo(sheet, { offset: 0 });
     else lenis.scrollTo(target, { offset: target.id === 'top' ? 0 : -90 });
   });
   const description = document.getElementById('expertise-description');

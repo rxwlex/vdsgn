@@ -106,8 +106,8 @@
       vec2 aspect = vec2(u_res.x / u_res.y, 1.0);
       float d1 = length((uv - u_mouse) * aspect);
       float d2 = length((uv - u_trail) * aspect);
-      float f1 = smoothstep(0.37, 0.0, d1);
-      float f2 = smoothstep(0.31, 0.0, d2) * 0.62;
+      float f1 = smoothstep(0.24, 0.0, d1);
+      float f2 = smoothstep(0.19, 0.0, d2) * 0.62;
       float f = clamp(max(f1, f2), 0.0, 1.0);
       return f * f * (3.0 - 2.0 * f) * u_hover;
     }
@@ -123,7 +123,7 @@
         gl_FragColor = vec4(a, a, a, a);
         return;
       }
-      float sigma = loc * 0.0235;
+      float sigma = loc * 0.0155;
       float stepX = sigma * (u_res.y / u_res.x) * 0.145;
       float sum = 0.0;
       float wSum = 0.0;
@@ -150,7 +150,7 @@
         gl_FragColor = vec4(u_ink * a, a);
         return;
       }
-      float sigma = loc * 0.0235;
+      float sigma = loc * 0.0155;
       float stepY = sigma * 0.145;
       float sum = 0.0;
       float wSum = 0.0;
@@ -187,7 +187,7 @@
 
   function initWebGL(el, svgMarkup) {
     const PAD_RATIO = 0.22;
-    const TEX_W = 1024;
+    const TEX_W = 2048;
     const TEX_H = Math.round(TEX_W * (VH / VW));
 
     const canvas = document.createElement('canvas');
